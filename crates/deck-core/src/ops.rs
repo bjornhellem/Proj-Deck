@@ -21,6 +21,8 @@ pub enum AnimationSlot {
     Emphasis,
 }
 
+// Ops are short-lived values, so the size difference between variants doesn't matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
 pub enum Op {
@@ -30,9 +32,14 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
-    DeleteSlide { id: String },
+    DeleteSlide {
+        id: String,
+    },
     /// Move a slide so it ends up at `index`.
-    MoveSlide { id: String, index: usize },
+    MoveSlide {
+        id: String,
+        index: usize,
+    },
     /// Copy a slide. Object ids are kept (so the copy morphs from the original).
     DuplicateSlide {
         id: String,
@@ -42,7 +49,10 @@ pub enum Op {
         index: Option<usize>,
     },
     /// Partial update of a slide's `background` and `notes`. `null` resets a field.
-    UpdateSlide { id: String, props: Map<String, Value> },
+    UpdateSlide {
+        id: String,
+        props: Map<String, Value>,
+    },
     /// Insert an object into a slide (or into group `parent`) at `index` (default: on top).
     AddObject {
         slide: String,
@@ -52,10 +62,22 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
-    DeleteObject { slide: String, id: String },
+    DeleteObject {
+        slide: String,
+        id: String,
+    },
     /// Partial update of any object fields except `id` and `type`. `null` resets a field to its default.
-    UpdateObject { slide: String, id: String, props: Map<String, Value> },
-    MoveObject { slide: String, id: String, x: f64, y: f64 },
+    UpdateObject {
+        slide: String,
+        id: String,
+        props: Map<String, Value>,
+    },
+    MoveObject {
+        slide: String,
+        id: String,
+        x: f64,
+        y: f64,
+    },
     /// Set an object's size (and optionally position). Resizing a group scales its children.
     ResizeObject {
         slide: String,
@@ -67,9 +89,17 @@ pub enum Op {
         w: f64,
         h: f64,
     },
-    RotateObject { slide: String, id: String, rotation: f64 },
+    RotateObject {
+        slide: String,
+        id: String,
+        rotation: f64,
+    },
     /// Move an object within its parent's z-order so it ends up at `index` (0 = back).
-    ReorderObject { slide: String, id: String, index: usize },
+    ReorderObject {
+        slide: String,
+        id: String,
+        index: usize,
+    },
     /// Wrap objects sharing one parent into a new group.
     GroupObjects {
         slide: String,
@@ -78,13 +108,30 @@ pub enum Op {
         group_id: Option<String>,
     },
     /// Replace a group by its children, keeping how they look on screen.
-    UngroupObjects { slide: String, id: String },
-    SetText { slide: String, id: String, text: Vec<Paragraph> },
-    SetTheme { theme: Theme },
+    UngroupObjects {
+        slide: String,
+        id: String,
+    },
+    SetText {
+        slide: String,
+        id: String,
+        text: Vec<Paragraph>,
+    },
+    SetTheme {
+        theme: Theme,
+    },
     /// Set or (with `null`) remove a slide's transition.
-    SetTransition { slide: String, transition: Option<Transition> },
+    SetTransition {
+        slide: String,
+        transition: Option<Transition>,
+    },
     /// Set or (with `null`) remove one of an object's animations.
-    SetAnimation { slide: String, id: String, slot: AnimationSlot, animation: Option<Animation> },
+    SetAnimation {
+        slide: String,
+        id: String,
+        slot: AnimationSlot,
+        animation: Option<Animation>,
+    },
 }
 
 /// What an op touched, so views know what to redraw.
@@ -101,10 +148,17 @@ pub struct Dirty {
 
 impl Dirty {
     fn slide(id: &str) -> Dirty {
-        Dirty { slides: vec![id.to_string()], ..Default::default() }
+        Dirty {
+            slides: vec![id.to_string()],
+            ..Default::default()
+        }
     }
     fn structure(id: &str) -> Dirty {
-        Dirty { slides: vec![id.to_string()], structure: true, theme: false }
+        Dirty {
+            slides: vec![id.to_string()],
+            structure: true,
+            theme: false,
+        }
     }
     pub fn merge(&mut self, o: &Dirty) {
         for s in &o.slides {
@@ -126,7 +180,10 @@ pub struct Applied {
 // ------------------------------------------------------------ lookup helpers
 
 fn slide_index(deck: &Deck, id: &str) -> Result<usize> {
-    deck.slides.iter().position(|s| s.id == id).ok_or_else(|| DeckError::not_found("slide", id))
+    deck.slides
+        .iter()
+        .position(|s| s.id == id)
+        .ok_or_else(|| DeckError::not_found("slide", id))
 }
 
 /// Path of indices from the slide's object list down to the object.
@@ -231,7 +288,10 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
     match op {
         Op::AddSlide { slide, index } => {
             if deck.slides.iter().any(|s| s.id == slide.id) {
-                return Err(DeckError::new(ErrorCode::DuplicateId, format!("slide id '{}' already exists", slide.id)));
+                return Err(DeckError::new(
+                    ErrorCode::DuplicateId,
+                    format!("slide id '{}' already exists", slide.id),
+                ));
             }
             validate::check_slide(&slide, &deck.theme, "slide")?;
             let index = index.unwrap_or(deck.slides.len());
@@ -268,7 +328,10 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             let s = deck.slides.remove(from);
             deck.slides.insert(index, s);
             Ok(Applied {
-                inverse: vec![Op::MoveSlide { id: id.clone(), index: from }],
+                inverse: vec![Op::MoveSlide {
+                    id: id.clone(),
+                    index: from,
+                }],
                 dirty: Dirty::structure(&id),
                 op: Op::MoveSlide { id, index },
             })
@@ -284,7 +347,10 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
                 return Err(DeckError::invalid(format!("bad slide id '{new_id}'")).at("newId"));
             }
             if deck.slides.iter().any(|s| s.id == new_id) {
-                return Err(DeckError::new(ErrorCode::DuplicateId, format!("slide id '{new_id}' already exists")));
+                return Err(DeckError::new(
+                    ErrorCode::DuplicateId,
+                    format!("slide id '{new_id}' already exists"),
+                ));
             }
             let index = index.unwrap_or(from + 1);
             if index > deck.slides.len() {
@@ -296,7 +362,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             Ok(Applied {
                 inverse: vec![Op::DeleteSlide { id: new_id.clone() }],
                 dirty: Dirty::structure(&new_id),
-                op: Op::DuplicateSlide { id, new_id: Some(new_id), index: Some(index) },
+                op: Op::DuplicateSlide {
+                    id,
+                    new_id: Some(new_id),
+                    index: Some(index),
+                },
             })
         }
 
@@ -304,20 +374,30 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             let i = slide_index(deck, &id)?;
             for k in props.keys() {
                 if k != "background" && k != "notes" {
-                    return Err(DeckError::invalid(format!("updateSlide can't change '{k}' (only background and notes)")).at(format!("props.{k}")));
+                    return Err(
+                        DeckError::invalid(format!("updateSlide can't change '{k}' (only background and notes)")).at(format!("props.{k}")),
+                    );
                 }
             }
             let (new, inverse) = patch(&deck.slides[i], &props)?;
             validate::check_slide(&new, &deck.theme, "slide")?;
             deck.slides[i] = new;
             Ok(Applied {
-                inverse: vec![Op::UpdateSlide { id: id.clone(), props: inverse }],
+                inverse: vec![Op::UpdateSlide {
+                    id: id.clone(),
+                    props: inverse,
+                }],
                 dirty: Dirty::slide(&id),
                 op: Op::UpdateSlide { id, props },
             })
         }
 
-        Op::AddObject { slide, object, parent, index } => {
+        Op::AddObject {
+            slide,
+            object,
+            parent,
+            index,
+        } => {
             let si = slide_index(deck, &slide)?;
             validate::check_object(&object, &deck.theme, "object")?;
             let s = &mut deck.slides[si];
@@ -327,7 +407,10 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             all_ids(std::slice::from_ref(&object), &mut incoming);
             for (n, id) in incoming.iter().enumerate() {
                 if existing.contains(id) || incoming[..n].contains(id) {
-                    return Err(DeckError::new(ErrorCode::DuplicateId, format!("object id '{id}' already exists on slide '{slide}'")));
+                    return Err(DeckError::new(
+                        ErrorCode::DuplicateId,
+                        format!("object id '{id}' already exists on slide '{slide}'"),
+                    ));
                 }
             }
             let parent_path = match &parent {
@@ -350,7 +433,12 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             Ok(Applied {
                 inverse: vec![Op::DeleteObject { slide: slide.clone(), id }],
                 dirty: Dirty::slide(&slide),
-                op: Op::AddObject { slide, object, parent, index: Some(index) },
+                op: Op::AddObject {
+                    slide,
+                    object,
+                    parent,
+                    index: Some(index),
+                },
             })
         }
 
@@ -369,7 +457,12 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             }
             let object = list.remove(*last);
             Ok(Applied {
-                inverse: vec![Op::AddObject { slide: slide.clone(), object, parent, index: Some(*last) }],
+                inverse: vec![Op::AddObject {
+                    slide: slide.clone(),
+                    object,
+                    parent,
+                    index: Some(*last),
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::DeleteObject { slide, id },
             })
@@ -379,7 +472,10 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             let si = slide_index(deck, &slide)?;
             for k in props.keys() {
                 if k == "id" || k == "type" {
-                    return Err(DeckError::invalid(format!("'{k}' can't be changed; delete and re-add the object instead")).at(format!("props.{k}")));
+                    return Err(
+                        DeckError::invalid(format!("'{k}' can't be changed; delete and re-add the object instead"))
+                            .at(format!("props.{k}")),
+                    );
                 }
             }
             let theme = deck.theme.clone();
@@ -396,7 +492,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
                 }
             }
             Ok(Applied {
-                inverse: vec![Op::UpdateObject { slide: slide.clone(), id: id.clone(), props: inverse }],
+                inverse: vec![Op::UpdateObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    props: inverse,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::UpdateObject { slide, id, props },
             })
@@ -413,7 +513,12 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             o.x = x;
             o.y = y;
             Ok(Applied {
-                inverse: vec![Op::MoveObject { slide: slide.clone(), id: id.clone(), x: ox, y: oy }],
+                inverse: vec![Op::MoveObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    x: ox,
+                    y: oy,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::MoveObject { slide, id, x, y },
             })
@@ -439,9 +544,20 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
                 props.insert("w".into(), o.w.into());
                 props.insert("h".into(), o.h.into());
                 props.insert("children".into(), serde_json::to_value(&o.children).expect("serialises"));
-                Op::UpdateObject { slide: slide.clone(), id: id.clone(), props }
+                Op::UpdateObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    props,
+                }
             } else {
-                Op::ResizeObject { slide: slide.clone(), id: id.clone(), x: Some(o.x), y: Some(o.y), w: o.w, h: o.h }
+                Op::ResizeObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    x: Some(o.x),
+                    y: Some(o.y),
+                    w: o.w,
+                    h: o.h,
+                }
             };
             let (sx, sy) = (if o.w > 0.0 { w / o.w } else { 1.0 }, if o.h > 0.0 { h / o.h } else { 1.0 });
             if let Some(children) = o.children.as_mut() {
@@ -455,7 +571,14 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             Ok(Applied {
                 inverse: vec![inverse],
                 dirty: Dirty::slide(&slide),
-                op: Op::ResizeObject { slide, id, x: Some(nx), y: Some(ny), w, h },
+                op: Op::ResizeObject {
+                    slide,
+                    id,
+                    x: Some(nx),
+                    y: Some(ny),
+                    w,
+                    h,
+                },
             })
         }
 
@@ -470,7 +593,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             let old = o.rotation;
             o.rotation = rotation;
             Ok(Applied {
-                inverse: vec![Op::RotateObject { slide: slide.clone(), id: id.clone(), rotation: old }],
+                inverse: vec![Op::RotateObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    rotation: old,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::RotateObject { slide, id, rotation },
             })
@@ -488,7 +615,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             let o = list.remove(*from);
             list.insert(index, o);
             Ok(Applied {
-                inverse: vec![Op::ReorderObject { slide: slide.clone(), id: id.clone(), index: *from }],
+                inverse: vec![Op::ReorderObject {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    index: *from,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::ReorderObject { slide, id, index },
             })
@@ -509,7 +640,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             }
             let old = o.text.replace(text.clone()).unwrap_or_default();
             Ok(Applied {
-                inverse: vec![Op::SetText { slide: slide.clone(), id: id.clone(), text: old }],
+                inverse: vec![Op::SetText {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    text: old,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::SetText { slide, id, text },
             })
@@ -526,7 +661,11 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             Ok(Applied {
                 op: Op::SetTheme { theme },
                 inverse: vec![Op::SetTheme { theme: old }],
-                dirty: Dirty { slides: deck.slides.iter().map(|s| s.id.clone()).collect(), structure: false, theme: true },
+                dirty: Dirty {
+                    slides: deck.slides.iter().map(|s| s.id.clone()).collect(),
+                    structure: false,
+                    theme: true,
+                },
             })
         }
 
@@ -537,13 +676,21 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             }
             let old = std::mem::replace(&mut deck.slides[si].transition, transition.clone());
             Ok(Applied {
-                inverse: vec![Op::SetTransition { slide: slide.clone(), transition: old }],
+                inverse: vec![Op::SetTransition {
+                    slide: slide.clone(),
+                    transition: old,
+                }],
                 dirty: Dirty::slide(&slide),
                 op: Op::SetTransition { slide, transition },
             })
         }
 
-        Op::SetAnimation { slide, id, slot, animation } => {
+        Op::SetAnimation {
+            slide,
+            id,
+            slot,
+            animation,
+        } => {
             let si = slide_index(deck, &slide)?;
             if let Some(a) = &animation {
                 validate::check_animation(a, "animation")?;
@@ -558,9 +705,19 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
             };
             let old = std::mem::replace(field, animation.clone());
             Ok(Applied {
-                inverse: vec![Op::SetAnimation { slide: slide.clone(), id: id.clone(), slot, animation: old }],
+                inverse: vec![Op::SetAnimation {
+                    slide: slide.clone(),
+                    id: id.clone(),
+                    slot,
+                    animation: old,
+                }],
                 dirty: Dirty::slide(&slide),
-                op: Op::SetAnimation { slide, id, slot, animation },
+                op: Op::SetAnimation {
+                    slide,
+                    id,
+                    slot,
+                    animation,
+                },
             })
         }
     }
@@ -609,7 +766,10 @@ fn group_objects(deck: &mut Deck, slide: String, ids: Vec<String>, group_id: Opt
         return Err(DeckError::invalid(format!("bad id '{group_id}'")).at("groupId"));
     }
     if existing.contains(&group_id) {
-        return Err(DeckError::new(ErrorCode::DuplicateId, format!("object id '{group_id}' already exists")));
+        return Err(DeckError::new(
+            ErrorCode::DuplicateId,
+            format!("object id '{group_id}' already exists"),
+        ));
     }
     let parent = parent_id(s, &paths[0]);
 
@@ -623,7 +783,11 @@ fn group_objects(deck: &mut Deck, slide: String, ids: Vec<String>, group_id: Opt
     }
 
     // The group's box is the union of the members' rotated bounds.
-    let bounds = members.iter().map(|(_, o)| aabb(o)).reduce(|a, b| a.union(&b)).expect("≥ 2 members");
+    let bounds = members
+        .iter()
+        .map(|(_, o)| aabb(o))
+        .reduce(|a, b| a.union(&b))
+        .expect("≥ 2 members");
     let children = members
         .iter()
         .map(|(_, o)| {
@@ -639,14 +803,26 @@ fn group_objects(deck: &mut Deck, slide: String, ids: Vec<String>, group_id: Opt
     let at = idx.last().expect("non-empty") - (idx.len() - 1);
     list.insert(at, group);
 
-    let mut inverse = vec![Op::DeleteObject { slide: slide.clone(), id: group_id.clone() }];
+    let mut inverse = vec![Op::DeleteObject {
+        slide: slide.clone(),
+        id: group_id.clone(),
+    }];
     for (i, o) in members {
-        inverse.push(Op::AddObject { slide: slide.clone(), object: o, parent: parent.clone(), index: Some(i) });
+        inverse.push(Op::AddObject {
+            slide: slide.clone(),
+            object: o,
+            parent: parent.clone(),
+            index: Some(i),
+        });
     }
     Ok(Applied {
         inverse,
         dirty: Dirty::slide(&slide),
-        op: Op::GroupObjects { slide, ids, group_id: Some(group_id) },
+        op: Op::GroupObjects {
+            slide,
+            ids,
+            group_id: Some(group_id),
+        },
     })
 }
 
@@ -687,11 +863,23 @@ fn ungroup_objects(deck: &mut Deck, slide: String, id: String) -> Result<Applied
     list.remove(*at);
     let mut inverse = Vec::new();
     for (n, c) in children.into_iter().enumerate() {
-        inverse.push(Op::DeleteObject { slide: slide.clone(), id: c.id.clone() });
+        inverse.push(Op::DeleteObject {
+            slide: slide.clone(),
+            id: c.id.clone(),
+        });
         list.insert(at + n, c);
     }
-    inverse.push(Op::AddObject { slide: slide.clone(), object: group, parent, index: Some(*at) });
-    Ok(Applied { inverse, dirty: Dirty::slide(&slide), op: Op::UngroupObjects { slide, id } })
+    inverse.push(Op::AddObject {
+        slide: slide.clone(),
+        object: group,
+        parent,
+        index: Some(*at),
+    });
+    Ok(Applied {
+        inverse,
+        dirty: Dirty::slide(&slide),
+        op: Op::UngroupObjects { slide, id },
+    })
 }
 
 /// The object box as a Rect (unrotated), for callers that need it.

@@ -131,11 +131,30 @@ impl DeckEngine {
     /// Snaps a proposed rect. `mask_x`/`mask_y` are bit sets: 1 = start edge,
     /// 2 = centre, 4 = end edge. Returns SnapResult JSON.
     #[allow(clippy::too_many_arguments)]
-    pub fn snap(&self, slide: &str, exclude_json: &str, x: f64, y: f64, w: f64, h: f64, mask_x: u32, mask_y: u32, threshold: f64) -> String {
+    pub fn snap(
+        &self,
+        slide: &str,
+        exclude_json: &str,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        mask_x: u32,
+        mask_y: u32,
+        threshold: f64,
+    ) -> String {
         let Some(s) = self.inner.slide(slide) else {
             return r#"{"dx":0,"dy":0,"guides":[]}"#.into();
         };
-        let r = geometry::snap_rect(s, self.inner.deck().size, &ids(exclude_json), Rect::new(x, y, w, h), mask(mask_x), mask(mask_y), threshold);
+        let r = geometry::snap_rect(
+            s,
+            self.inner.deck().size,
+            &ids(exclude_json),
+            Rect::new(x, y, w, h),
+            mask(mask_x),
+            mask(mask_y),
+            threshold,
+        );
         to_compact(&r)
     }
 }
@@ -160,10 +179,17 @@ pub fn resize_box(
     let r = geometry::resize_box(
         Rect::new(x, y, w, h),
         rotation,
-        Handle { hx: hx.signum() as i8, hy: hy.signum() as i8 },
+        Handle {
+            hx: hx.signum() as i8,
+            hy: hy.signum() as i8,
+        },
         px,
         py,
-        ResizeOptions { keep_aspect, from_center, min_size },
+        ResizeOptions {
+            keep_aspect,
+            from_center,
+            min_size,
+        },
     );
     vec![r.x, r.y, r.w, r.h]
 }

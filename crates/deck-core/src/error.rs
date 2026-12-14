@@ -33,7 +33,12 @@ pub struct DeckError {
 
 impl DeckError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        DeckError { code, message: message.into(), op_index: None, path: None }
+        DeckError {
+            code,
+            message: message.into(),
+            op_index: None,
+            path: None,
+        }
     }
     pub fn at(mut self, path: impl Into<String>) -> Self {
         self.path = Some(path.into());

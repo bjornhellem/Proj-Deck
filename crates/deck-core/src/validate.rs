@@ -203,8 +203,9 @@ pub fn check_object(o: &Object, theme: &Theme, path: &str) -> Result<()> {
     let allowed = allowed_fields(o.kind);
     for f in present_type_fields(o) {
         if !allowed.contains(&f) {
-            return Err(DeckError::invalid(format!("'{f}' is not allowed on a {:?} object", o.kind).to_lowercase())
-                .at(format!("{path}.{f}")));
+            return Err(
+                DeckError::invalid(format!("'{f}' is not allowed on a {:?} object", o.kind).to_lowercase()).at(format!("{path}.{f}")),
+            );
         }
     }
     for (v, name) in [(o.x, "x"), (o.y, "y")] {
@@ -284,8 +285,10 @@ pub fn check_unique_ids(slide: &Slide, path: &str) -> Result<()> {
     fn walk(objs: &[Object], seen: &mut HashSet<String>, path: &str) -> Result<()> {
         for (i, o) in objs.iter().enumerate() {
             if !seen.insert(o.id.clone()) {
-                return Err(DeckError::new(ErrorCode::DuplicateId, format!("object id '{}' is used twice on this slide", o.id))
-                    .at(format!("{path}[{i}].id")));
+                return Err(
+                    DeckError::new(ErrorCode::DuplicateId, format!("object id '{}' is used twice on this slide", o.id))
+                        .at(format!("{path}[{i}].id")),
+                );
             }
             if let Some(c) = &o.children {
                 walk(c, seen, &format!("{path}[{i}].children"))?;

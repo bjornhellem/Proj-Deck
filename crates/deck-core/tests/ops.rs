@@ -30,7 +30,13 @@ fn check_roundtrip(e: &mut Engine, ops: Vec<Op>) -> Deck {
 
 fn obj<'a>(d: &'a Deck, slide: &str, id: &str) -> &'a Object {
     fn find<'b>(objs: &'b [Object], id: &str) -> Option<&'b Object> {
-        objs.iter().find_map(|o| if o.id == id { Some(o) } else { o.children.as_deref().and_then(|c| find(c, id)) })
+        objs.iter().find_map(|o| {
+            if o.id == id {
+                Some(o)
+            } else {
+                o.children.as_deref().and_then(|c| find(c, id))
+            }
+        })
     }
     find(&d.slides.iter().find(|s| s.id == slide).unwrap().objects, id).expect("object exists")
 }
@@ -52,7 +58,13 @@ fn demo_round_trips_through_json() {
 fn slide_ops_roundtrip() {
     let mut e = demo();
     let new_slide: Slide = serde_json::from_value(json!({"id": "s9", "objects": []})).unwrap();
-    let d = check_roundtrip(&mut e, vec![Op::AddSlide { slide: new_slide, index: Some(1) }]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![Op::AddSlide {
+            slide: new_slide,
+            index: Some(1),
+        }],
+    );
     assert_eq!(d.slides[1].id, "s9");
     check_roundtrip(&mut e, vec![op(json!({"op": "deleteSlide", "id": "s1"}))]);
     let d = check_roundtrip(&mut e, vec![op(json!({"op": "moveSlide", "id": "s3", "index": 0}))]);
@@ -60,13 +72,24 @@ fn slide_ops_roundtrip() {
     let d = check_roundtrip(&mut e, vec![op(json!({"op": "duplicateSlide", "id": "s2"}))]);
     let copy = d.slides.iter().position(|s| s.id == "s2-copy").expect("generated id");
     assert_eq!(d.slides[copy].objects, d.slides[copy - 1].objects);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "updateSlide", "id": "s2", "props": {"background": "#000000", "notes": "hi"}}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "updateSlide", "id": "s2", "props": {"background": "#000000", "notes": "hi"}}),
+        )],
+    );
     assert_eq!(d.slides.iter().find(|s| s.id == "s2").unwrap().notes, "hi");
     // null resets to the default
     let d = check_roundtrip(&mut e, vec![op(json!({"op": "updateSlide", "id": "s2", "props": {"notes": null}}))]);
     assert_eq!(d.slides.iter().find(|s| s.id == "s2").unwrap().notes, "");
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "setTransition", "slide": "s3", "transition": {"type": "fade"}}))]);
-    assert_eq!(d.slides.iter().find(|s| s.id == "s3").unwrap().transition.as_ref().unwrap().kind, TransitionType::Fade);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "setTransition", "slide": "s3", "transition": {"type": "fade"}}))],
+    );
+    assert_eq!(
+        d.slides.iter().find(|s| s.id == "s3").unwrap().transition.as_ref().unwrap().kind,
+        TransitionType::Fade
+    );
     check_roundtrip(&mut e, vec![op(json!({"op": "setTransition", "slide": "s2", "transition": null}))]);
 }
 
@@ -80,26 +103,57 @@ fn object_ops_roundtrip() {
     );
     assert_eq!(d.slides[0].objects[0].id, "box");
     check_roundtrip(&mut e, vec![op(json!({"op": "deleteObject", "slide": "s1", "id": "card"}))]);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "updateObject", "slide": "s1", "id": "orb",
-        "props": {"fill": "#00ff00", "opacity": 0.5, "stroke": "theme.fg", "strokeWidth": 4}}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "updateObject", "slide": "s1", "id": "orb",
+        "props": {"fill": "#00ff00", "opacity": 0.5, "stroke": "theme.fg", "strokeWidth": 4}}))],
+    );
     assert_eq!(obj(&d, "s1", "orb").opacity, 0.5);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": null}}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": null}}),
+        )],
+    );
     assert_eq!(obj(&d, "s1", "orb").fill, None);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "moveObject", "slide": "s1", "id": "orb", "x": 10.5, "y": -20}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "moveObject", "slide": "s1", "id": "orb", "x": 10.5, "y": -20}))],
+    );
     assert_eq!((obj(&d, "s1", "orb").x, obj(&d, "s1", "orb").y), (10.5, -20.0));
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "resizeObject", "slide": "s1", "id": "orb", "w": 50, "h": 60}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "resizeObject", "slide": "s1", "id": "orb", "w": 50, "h": 60}))],
+    );
     assert_eq!((obj(&d, "s1", "orb").w, obj(&d, "s1", "orb").h), (50.0, 60.0));
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "rotateObject", "slide": "s1", "id": "orb", "rotation": 45}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "rotateObject", "slide": "s1", "id": "orb", "rotation": 45}))],
+    );
     assert_eq!(obj(&d, "s1", "orb").rotation, 45.0);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "reorderObject", "slide": "s1", "id": "title", "index": 0}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "reorderObject", "slide": "s1", "id": "title", "index": 0}))],
+    );
     assert_eq!(d.slides[0].objects[0].id, "title");
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "setText", "slide": "s1", "id": "title",
-        "text": [{"runs": [{"text": "New"}]}, {"align": "center", "runs": [{"text": "lines", "color": "theme.accent"}]}]}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "setText", "slide": "s1", "id": "title",
+        "text": [{"runs": [{"text": "New"}]}, {"align": "center", "runs": [{"text": "lines", "color": "theme.accent"}]}]}))],
+    );
     assert_eq!(obj(&d, "s1", "title").text.as_ref().unwrap().len(), 2);
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "setAnimation", "slide": "s1", "id": "title", "slot": "exit",
-        "animation": {"type": "fade", "duration": 0.3}}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "setAnimation", "slide": "s1", "id": "title", "slot": "exit",
+        "animation": {"type": "fade", "duration": 0.3}}))],
+    );
     assert!(obj(&d, "s1", "title").exit.is_some());
-    check_roundtrip(&mut e, vec![op(json!({"op": "setAnimation", "slide": "s1", "id": "orb", "slot": "enter", "animation": null}))]);
+    check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "setAnimation", "slide": "s1", "id": "orb", "slot": "enter", "animation": null}),
+        )],
+    );
 }
 
 #[test]
@@ -121,7 +175,12 @@ fn group_and_ungroup_roundtrip_and_keep_positions() {
     let mut e = demo();
     let before = e.deck().clone();
     let card_before = corners(obj(&before, "s2", "card"));
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "groupObjects", "slide": "s2", "ids": ["star", "card"], "groupId": "g"}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "groupObjects", "slide": "s2", "ids": ["star", "card"], "groupId": "g"}),
+        )],
+    );
     let g = obj(&d, "s2", "g");
     // Group box = union of members' rotated bounds; members keep z order (card below star).
     let expect = aabb(obj(&before, "s2", "card")).union(&aabb(obj(&before, "s2", "star")));
@@ -132,7 +191,10 @@ fn group_and_ungroup_roundtrip_and_keep_positions() {
     assert_eq!(d.slides[1].objects.iter().position(|o| o.id == "g"), Some(1));
 
     // Rotate and resize the group, then ungroup: the card keeps its on-screen corners.
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "rotateObject", "slide": "s2", "id": "g", "rotation": 30}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "rotateObject", "slide": "s2", "id": "g", "rotation": 30}))],
+    );
     let g = obj(&d, "s2", "g").clone();
     let d = check_roundtrip(&mut e, vec![op(json!({"op": "ungroupObjects", "slide": "s2", "id": "g"}))]);
     let card = obj(&d, "s2", "card");
@@ -148,9 +210,17 @@ fn group_and_ungroup_roundtrip_and_keep_positions() {
 #[test]
 fn resizing_a_group_scales_children() {
     let mut e = demo();
-    e.apply(vec![op(json!({"op": "groupObjects", "slide": "s1", "ids": ["card", "title"], "groupId": "g"}))]).unwrap();
+    e.apply(vec![op(
+        json!({"op": "groupObjects", "slide": "s1", "ids": ["card", "title"], "groupId": "g"}),
+    )])
+    .unwrap();
     let g = obj(e.deck(), "s1", "g").clone();
-    let d = check_roundtrip(&mut e, vec![op(json!({"op": "resizeObject", "slide": "s1", "id": "g", "w": g.w * 2.0, "h": g.h}))]);
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "resizeObject", "slide": "s1", "id": "g", "w": g.w * 2.0, "h": g.h}),
+        )],
+    );
     let card0 = &g.children.as_ref().unwrap()[0];
     let card1 = obj(&d, "s1", "card");
     assert_eq!(card1.w, card0.w * 2.0);
@@ -160,15 +230,26 @@ fn resizing_a_group_scales_children() {
 #[test]
 fn objects_inside_groups_are_addressable() {
     let mut e = demo();
-    e.apply(vec![op(json!({"op": "groupObjects", "slide": "s1", "ids": ["card", "title"], "groupId": "g"}))]).unwrap();
-    check_roundtrip(&mut e, vec![op(json!({"op": "moveObject", "slide": "s1", "id": "card", "x": 0, "y": 0}))]);
+    e.apply(vec![op(
+        json!({"op": "groupObjects", "slide": "s1", "ids": ["card", "title"], "groupId": "g"}),
+    )])
+    .unwrap();
+    check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "moveObject", "slide": "s1", "id": "card", "x": 0, "y": 0}))],
+    );
     check_roundtrip(
         &mut e,
         vec![op(json!({"op": "addObject", "slide": "s1", "parent": "g", "index": 0,
             "object": {"id": "inner", "type": "ellipse", "x": 0, "y": 0, "w": 10, "h": 10}}))],
     );
     check_roundtrip(&mut e, vec![op(json!({"op": "deleteObject", "slide": "s1", "id": "card"}))]);
-    check_roundtrip(&mut e, vec![op(json!({"op": "groupObjects", "slide": "s1", "ids": ["inner", "title"], "groupId": "g2"}))]);
+    check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "groupObjects", "slide": "s1", "ids": ["inner", "title"], "groupId": "g2"}),
+        )],
+    );
 }
 
 #[test]
@@ -176,32 +257,101 @@ fn invalid_ops_return_errors_and_leave_the_document_alone() {
     let mut e = demo();
     let before = e.deck().clone();
     let cases = [
-        (json!({"op": "moveObject", "slide": "nope", "id": "orb", "x": 0, "y": 0}), ErrorCode::NotFound),
-        (json!({"op": "moveObject", "slide": "s1", "id": "nope", "x": 0, "y": 0}), ErrorCode::NotFound),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"opacity": 2}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": "red"}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": "theme.nope"}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"radius": 3}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"id": "x"}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"x": null}}), ErrorCode::InvalidValue),
-        (json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"wat": 1}}), ErrorCode::InvalidValue),
-        (json!({"op": "addObject", "slide": "s1", "object": {"id": "orb", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}), ErrorCode::DuplicateId),
-        (json!({"op": "addObject", "slide": "s1", "object": {"id": "p", "type": "path", "x": 0, "y": 0, "w": 1, "h": 1}}), ErrorCode::InvalidValue),
-        (json!({"op": "addObject", "slide": "s1", "index": 99, "object": {"id": "q", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}), ErrorCode::InvalidValue),
-        (json!({"op": "addObject", "slide": "s1", "parent": "orb", "object": {"id": "q", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}), ErrorCode::InvalidValue),
-        (json!({"op": "resizeObject", "slide": "s1", "id": "orb", "w": -1, "h": 1}), ErrorCode::InvalidValue),
-        (json!({"op": "rotateObject", "slide": "s1", "id": "orb", "rotation": 99999}), ErrorCode::InvalidValue),
-        (json!({"op": "reorderObject", "slide": "s1", "id": "orb", "index": 4}), ErrorCode::InvalidValue),
-        (json!({"op": "groupObjects", "slide": "s1", "ids": ["orb"]}), ErrorCode::InvalidValue),
-        (json!({"op": "groupObjects", "slide": "s1", "ids": ["orb", "card"], "groupId": "title"}), ErrorCode::DuplicateId),
+        (
+            json!({"op": "moveObject", "slide": "nope", "id": "orb", "x": 0, "y": 0}),
+            ErrorCode::NotFound,
+        ),
+        (
+            json!({"op": "moveObject", "slide": "s1", "id": "nope", "x": 0, "y": 0}),
+            ErrorCode::NotFound,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"opacity": 2}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": "red"}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"fill": "theme.nope"}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"radius": 3}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"id": "x"}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"x": null}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "updateObject", "slide": "s1", "id": "orb", "props": {"wat": 1}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "addObject", "slide": "s1", "object": {"id": "orb", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}),
+            ErrorCode::DuplicateId,
+        ),
+        (
+            json!({"op": "addObject", "slide": "s1", "object": {"id": "p", "type": "path", "x": 0, "y": 0, "w": 1, "h": 1}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "addObject", "slide": "s1", "index": 99, "object": {"id": "q", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "addObject", "slide": "s1", "parent": "orb", "object": {"id": "q", "type": "rect", "x": 0, "y": 0, "w": 1, "h": 1}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "resizeObject", "slide": "s1", "id": "orb", "w": -1, "h": 1}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "rotateObject", "slide": "s1", "id": "orb", "rotation": 99999}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "reorderObject", "slide": "s1", "id": "orb", "index": 4}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "groupObjects", "slide": "s1", "ids": ["orb"]}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "groupObjects", "slide": "s1", "ids": ["orb", "card"], "groupId": "title"}),
+            ErrorCode::DuplicateId,
+        ),
         (json!({"op": "ungroupObjects", "slide": "s1", "id": "orb"}), ErrorCode::InvalidValue),
-        (json!({"op": "setText", "slide": "s1", "id": "orb", "text": []}), ErrorCode::InvalidValue),
-        (json!({"op": "setText", "slide": "s1", "id": "title", "text": [{"runs": [{"text": "a", "weight": 450}]}]}), ErrorCode::InvalidValue),
+        (
+            json!({"op": "setText", "slide": "s1", "id": "orb", "text": []}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "setText", "slide": "s1", "id": "title", "text": [{"runs": [{"text": "a", "weight": 450}]}]}),
+            ErrorCode::InvalidValue,
+        ),
         (json!({"op": "moveSlide", "id": "s1", "index": 3}), ErrorCode::InvalidValue),
         (json!({"op": "duplicateSlide", "id": "s1", "newId": "s2"}), ErrorCode::DuplicateId),
-        (json!({"op": "updateSlide", "id": "s1", "props": {"id": "zz"}}), ErrorCode::InvalidValue),
-        (json!({"op": "setTransition", "slide": "s1", "transition": {"type": "fade", "duration": 0}}), ErrorCode::InvalidValue),
-        (json!({"op": "setAnimation", "slide": "s1", "id": "orb", "slot": "enter", "animation": {"type": "pop", "delay": -1}}), ErrorCode::InvalidValue),
+        (
+            json!({"op": "updateSlide", "id": "s1", "props": {"id": "zz"}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "setTransition", "slide": "s1", "transition": {"type": "fade", "duration": 0}}),
+            ErrorCode::InvalidValue,
+        ),
+        (
+            json!({"op": "setAnimation", "slide": "s1", "id": "orb", "slot": "enter", "animation": {"type": "pop", "delay": -1}}),
+            ErrorCode::InvalidValue,
+        ),
     ];
     for (json, code) in cases {
         let err = e.apply(vec![op(json.clone())]).expect_err(&format!("should fail: {json}"));
@@ -215,26 +365,35 @@ fn invalid_ops_return_errors_and_leave_the_document_alone() {
 #[test]
 fn parse_errors_are_structured() {
     let mut e = demo();
-    let err = e.apply_json(r#"[{"op":"moveObject","slide":"s1","id":"orb","x":1,"y":2,"z":3}]"#).unwrap_err();
+    let err = e
+        .apply_json(r#"[{"op":"moveObject","slide":"s1","id":"orb","x":1,"y":2,"z":3}]"#)
+        .unwrap_err();
     assert_eq!(err.code, ErrorCode::Parse);
-    let err = e.apply_json(r#"[{"op":"rotateObject","slide":"s1","id":"orb","rotation":1}, {"op":"fly"}]"#).unwrap_err();
+    let err = e
+        .apply_json(r#"[{"op":"rotateObject","slide":"s1","id":"orb","rotation":1}, {"op":"fly"}]"#)
+        .unwrap_err();
     assert_eq!(err.op_index, Some(1));
     assert_eq!(e.rev(), 0, "nothing applied when parsing fails");
     assert!(Engine::load("{}").is_err());
-    let err = Engine::load(&DEMO.replace("\"title\", \"type\"", "\"orb\", \"type\"")).err().unwrap();
+    let err = Engine::load(&DEMO.replace("\"title\", \"type\"", "\"orb\", \"type\""))
+        .err()
+        .unwrap();
     assert_eq!(err.code, ErrorCode::DuplicateId);
 }
 
 #[test]
 fn last_slide_and_last_group_child_are_protected() {
     let mut e = demo();
-    e.apply_json(r#"[{"op":"deleteSlide","id":"s1"},{"op":"deleteSlide","id":"s2"}]"#).unwrap();
+    e.apply_json(r#"[{"op":"deleteSlide","id":"s1"},{"op":"deleteSlide","id":"s2"}]"#)
+        .unwrap();
     let err = e.apply_json(r#"{"op":"deleteSlide","id":"s3"}"#).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidOp);
 
     let mut e = demo();
-    e.apply_json(r#"[{"op":"groupObjects","slide":"s1","ids":["card","title"],"groupId":"g"},{"op":"deleteObject","slide":"s1","id":"card"}]"#)
-        .unwrap();
+    e.apply_json(
+        r#"[{"op":"groupObjects","slide":"s1","ids":["card","title"],"groupId":"g"},{"op":"deleteObject","slide":"s1","id":"card"}]"#,
+    )
+    .unwrap();
     let err = e.apply_json(r#"{"op":"deleteObject","slide":"s1","id":"title"}"#).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidOp);
 }
@@ -285,7 +444,8 @@ fn transactions_coalesce_drags() {
 
     // Cancel reverts without leaving an undo step.
     e.begin();
-    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":10}"#).unwrap();
+    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":10}"#)
+        .unwrap();
     e.cancel();
     assert_eq!(e.deck(), &after);
     e.undo().unwrap();
@@ -295,10 +455,12 @@ fn transactions_coalesce_drags() {
 #[test]
 fn new_edit_clears_redo() {
     let mut e = demo();
-    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":10}"#).unwrap();
+    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":10}"#)
+        .unwrap();
     e.undo().unwrap();
     assert!(e.can_redo());
-    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":20}"#).unwrap();
+    e.apply_json(r#"{"op":"rotateObject","slide":"s1","id":"orb","rotation":20}"#)
+        .unwrap();
     assert!(!e.can_redo());
 }
 
@@ -309,7 +471,10 @@ fn ops_serialise_back_to_the_documented_json() {
     let mut e = demo();
     let cs = e.apply(vec![o]).unwrap();
     // The normalised op has the generated id and index, so replaying it is deterministic.
-    assert_eq!(serde_json::to_value(&cs.ops[0]).unwrap(), json!({"op": "duplicateSlide", "id": "s1", "newId": "s1-copy", "index": 1}));
+    assert_eq!(
+        serde_json::to_value(&cs.ops[0]).unwrap(),
+        json!({"op": "duplicateSlide", "id": "s1", "newId": "s1-copy", "index": 1})
+    );
 }
 
 /// Applies a long pseudo-random sequence of ops (including invalid ones),

@@ -121,18 +121,28 @@ pub fn contains_point(o: &Object, px: f64, py: f64, tol: f64) -> bool {
 }
 
 /// Topmost visible top-level object under the point.
-pub fn hit_test<'a>(slide: &'a Slide, px: f64, py: f64, tol: f64) -> Option<&'a Object> {
+pub fn hit_test(slide: &Slide, px: f64, py: f64, tol: f64) -> Option<&Object> {
     slide.objects.iter().rev().find(|o| contains_point(o, px, py, tol))
 }
 
 /// Visible top-level objects whose bounds lie entirely inside `r`.
 pub fn marquee(slide: &Slide, r: &Rect) -> Vec<String> {
-    slide.objects.iter().filter(|o| !o.hidden && r.contains_rect(&aabb(o))).map(|o| o.id.clone()).collect()
+    slide
+        .objects
+        .iter()
+        .filter(|o| !o.hidden && r.contains_rect(&aabb(o)))
+        .map(|o| o.id.clone())
+        .collect()
 }
 
 /// Union of the bounds of the given top-level objects.
 pub fn bounds(slide: &Slide, ids: &[String]) -> Option<Rect> {
-    slide.objects.iter().filter(|o| ids.contains(&o.id)).map(aabb).reduce(|a, b| a.union(&b))
+    slide
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id))
+        .map(aabb)
+        .reduce(|a, b| a.union(&b))
 }
 
 // ---------------------------------------------------------------- snapping
@@ -227,7 +237,12 @@ fn guides_for(r: &Rect, axis: Axis, mask: SnapMask, targets: &[Target], snapped:
     let mut out: Vec<Guide> = Vec::new();
     for m in moving_lines(r, axis, mask) {
         for t in targets.iter().filter(|t| (t.pos - m).abs() < 1e-6) {
-            let g = Guide { axis, pos: t.pos, from: t.lo.min(rlo), to: t.hi.max(rhi) };
+            let g = Guide {
+                axis,
+                pos: t.pos,
+                from: t.lo.min(rlo),
+                to: t.hi.max(rhi),
+            };
             if !out.contains(&g) {
                 out.push(g);
             }
@@ -341,8 +356,16 @@ pub fn resize_box(start: Rect, rotation: f64, handle: Handle, px: f64, py: f64, 
             size - new // right/bottom edge fixed
         }
     };
-    let nl = if handle.hx == 0 && !opts.from_center { (w - nw) / 2.0 } else { anchor(handle.hx, l, r, w, nw) };
-    let nt = if handle.hy == 0 && !opts.from_center { (h - nh) / 2.0 } else { anchor(handle.hy, t, b, h, nh) };
+    let nl = if handle.hx == 0 && !opts.from_center {
+        (w - nw) / 2.0
+    } else {
+        anchor(handle.hx, l, r, w, nw)
+    };
+    let nt = if handle.hy == 0 && !opts.from_center {
+        (h - nh) / 2.0
+    } else {
+        anchor(handle.hy, t, b, h, nh)
+    };
 
     // 3. New centre in local coords → parent coords via the rotation about the old centre.
     let (lcx, lcy) = (start.x + nl + nw / 2.0, start.y + nt + nh / 2.0);
@@ -419,12 +442,42 @@ mod tests {
         let s = Rect::new(0.0, 0.0, 100.0, 50.0);
         let r = resize_box(s, 0.0, Handle { hx: 1, hy: 0 }, 150.0, 999.0, ResizeOptions::default());
         assert_eq!(r, Rect::new(0.0, 0.0, 150.0, 50.0));
-        let r = resize_box(s, 0.0, Handle { hx: -1, hy: -1 }, -100.0, -10.0, ResizeOptions { keep_aspect: true, ..Default::default() });
+        let r = resize_box(
+            s,
+            0.0,
+            Handle { hx: -1, hy: -1 },
+            -100.0,
+            -10.0,
+            ResizeOptions {
+                keep_aspect: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(r, Rect::new(-100.0, -50.0, 200.0, 100.0));
-        let r = resize_box(s, 0.0, Handle { hx: 1, hy: 0 }, 110.0, 0.0, ResizeOptions { from_center: true, ..Default::default() });
+        let r = resize_box(
+            s,
+            0.0,
+            Handle { hx: 1, hy: 0 },
+            110.0,
+            0.0,
+            ResizeOptions {
+                from_center: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(r, Rect::new(-10.0, 0.0, 120.0, 50.0));
         // Dragging past the anchor clamps to min size instead of flipping.
-        let r = resize_box(s, 0.0, Handle { hx: 1, hy: 0 }, -50.0, 0.0, ResizeOptions { min_size: 1.0, ..Default::default() });
+        let r = resize_box(
+            s,
+            0.0,
+            Handle { hx: 1, hy: 0 },
+            -50.0,
+            0.0,
+            ResizeOptions {
+                min_size: 1.0,
+                ..Default::default()
+            },
+        );
         assert_eq!(r, Rect::new(0.0, 0.0, 1.0, 50.0));
     }
 
@@ -450,7 +503,15 @@ mod tests {
         let g = r.guides.iter().find(|g| g.axis == Axis::X).unwrap();
         assert!(approx(g.pos, 600.0) && approx(g.from, 100.0) && approx(g.to, 200.0));
         // Excluded objects are not targets.
-        let r = snap_rect(&slide, size, &["other".into()], Rect::new(604.0, 120.0, 50.0, 50.0), SNAP_ALL, SNAP_ALL, 5.0);
+        let r = snap_rect(
+            &slide,
+            size,
+            &["other".into()],
+            Rect::new(604.0, 120.0, 50.0, 50.0),
+            SNAP_ALL,
+            SNAP_ALL,
+            5.0,
+        );
         assert!(approx(r.dx, 0.0));
     }
 }

@@ -58,7 +58,13 @@ fn coalesce_key(op: &Op) -> Option<(u8, &str, &str)> {
 impl Engine {
     pub fn new(deck: Deck) -> Result<Engine> {
         validate::check_deck(&deck)?;
-        Ok(Engine { deck, undo: vec![], redo: vec![], tx: None, rev: 0 })
+        Ok(Engine {
+            deck,
+            undo: vec![],
+            redo: vec![],
+            tx: None,
+            rev: 0,
+        })
     }
 
     /// Parses and validates a `deck.json` document.
@@ -127,16 +133,27 @@ impl Engine {
             }
         }
         if done_ops.is_empty() {
-            return Ok(ChangeSet { rev: self.rev, ..Default::default() });
+            return Ok(ChangeSet {
+                rev: self.rev,
+                ..Default::default()
+            });
         }
         self.rev += 1;
         self.redo.clear();
-        let entry = Entry { ops: done_ops.clone(), inverses: done_inv, dirty: dirty.clone() };
+        let entry = Entry {
+            ops: done_ops.clone(),
+            inverses: done_inv,
+            dirty: dirty.clone(),
+        };
         match &mut self.tx {
             Some(tx) => Self::merge_into(tx, entry),
             None => self.undo.push(entry),
         }
-        Ok(ChangeSet { rev: self.rev, dirty, ops: done_ops })
+        Ok(ChangeSet {
+            rev: self.rev,
+            dirty,
+            ops: done_ops,
+        })
     }
 
     fn merge_into(tx: &mut Entry, entry: Entry) {
@@ -184,14 +201,24 @@ impl Engine {
     /// Ends the transaction and reverts everything it did (e.g. Esc during a drag).
     pub fn cancel(&mut self) -> ChangeSet {
         let Some(tx) = self.tx.take() else {
-            return ChangeSet { rev: self.rev, ..Default::default() };
+            return ChangeSet {
+                rev: self.rev,
+                ..Default::default()
+            };
         };
         if tx.ops.is_empty() {
-            return ChangeSet { rev: self.rev, ..Default::default() };
+            return ChangeSet {
+                rev: self.rev,
+                ..Default::default()
+            };
         }
         let dirty = self.undo_entry(&tx);
         self.rev += 1;
-        ChangeSet { rev: self.rev, dirty, ops: vec![] }
+        ChangeSet {
+            rev: self.rev,
+            dirty,
+            ops: vec![],
+        }
     }
 
     pub fn in_transaction(&self) -> bool {
@@ -220,7 +247,11 @@ impl Engine {
         let dirty = self.undo_entry(&e);
         self.redo.push(e);
         self.rev += 1;
-        Some(ChangeSet { rev: self.rev, dirty, ops: vec![] })
+        Some(ChangeSet {
+            rev: self.rev,
+            dirty,
+            ops: vec![],
+        })
     }
 
     pub fn redo(&mut self) -> Option<ChangeSet> {
@@ -230,6 +261,10 @@ impl Engine {
         dirty.merge(&e.dirty);
         self.undo.push(e);
         self.rev += 1;
-        Some(ChangeSet { rev: self.rev, dirty, ops: vec![] })
+        Some(ChangeSet {
+            rev: self.rev,
+            dirty,
+            ops: vec![],
+        })
     }
 }
