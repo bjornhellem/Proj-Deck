@@ -1,0 +1,232 @@
+// Editor state that lives outside React.
+//
+// Two notification channels:
+// - `onInvalidate`: the canvas must redraw (fires on every edit, including each drag frame).
+// - `subscribe`/`version`: React panels re-render (fires on commits, selection and slide changes).
+// Keeping React out of the per-frame path is what keeps drags at 60 fps.
+import { DeckDocument, DeckError, type ChangeSet, type Guide, type Op, type Slide, type SlideObject } from "@deck/core-wasm";
+
+export interface View {
+  /** CSS px per slide unit. */
+  scale: number;
+  /** Slide origin in CSS px. */
+  ox: number;
+  oy: number;
+}
+
+export interface Overlay {
+  guides: Guide[];
+  marquee: { x0: number; y0: number; x1: number; y1: number } | null;
+}
+
+export class EditorStore {
+  doc: DeckDocument;
+  slideId: string;
+  selection: string[] = [];
+  view: View = { scale: 1, ox: 0, oy: 0 };
+  /** Whether the view follows the window size ("zoom to fit"). */
+  fit = true;
+  overlay: Overlay = { guides: [], marquee: null };
+  fileName = "deck.json";
+  fileHandle: FileSystemFileHandle | null = null;
+  savedRev = 0;
+  error: string | null = null;
+  /** Slides whose thumbnails are stale. */
+  staleThumbs = new Set<string>();
+  /** Recent per-frame work times in ms, for the perf check. */
+  perf = { apply: [] as number[], render: [] as number[] };
+
+  version = 0;
+  private listeners = new Set<() => void>();
+  private invalidators = new Set<() => void>();
+  private errorTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(doc: DeckDocument, fileName = "deck.json") {
+    this.doc = doc;
+    this.slideId = doc.deck().slides[0].id;
+    this.fileName = fileName;
+    this.markAllThumbs();
+  }
+
+  // ----- subscriptions
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  getVersion = (): number => this.version;
+
+  /** Tell React panels something changed. */
+  emit(): void {
+    this.version++;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  onInvalidate(fn: () => void): () => void {
+    this.invalidators.add(fn);
+    return () => this.invalidators.delete(fn);
+  }
+
+  /** Ask the canvas to redraw on the next frame. */
+  invalidate(): void {
+    this.invalidators.forEach((fn) => fn());
+  }
+
+  // ----- reading
+
+  get slide(): Slide {
+    return this.doc.slide(this.slideId)!;
+  }
+
+  get dirty(): boolean {
+    return this.doc.rev !== this.savedRev;
+  }
+
+  object(id: string): SlideObject | undefined {
+    return this.slide.objects.find((o) => o.id === id);
+  }
+
+  get selectedObjects(): SlideObject[] {
+    return this.selection.map((id) => this.object(id)).filter((o): o is SlideObject => !!o);
+  }
+
+  // ----- editing
+
+  /**
+   * Applies ops. Errors are shown to the user and leave the document unchanged.
+   * Pass `emit: false` during drags (the canvas still redraws).
+   */
+  apply(ops: Op | Op[], { emit = true } = {}): ChangeSet | null {
+    const r = this.doc.tryApply(ops);
+    if (!r.ok) {
+      this.showError(new DeckError(r.error).message);
+      return null;
+    }
+    this.afterChange(r.value, emit);
+    return r.value;
+  }
+
+  begin(): void {
+    this.doc.begin();
+  }
+
+  commit(): void {
+    this.doc.commit();
+    this.emit();
+  }
+
+  cancel(): void {
+    this.afterChange(this.doc.cancel(), true);
+  }
+
+  undo(): void {
+    const cs = this.doc.undo();
+    if (cs) this.afterChange(cs, true);
+  }
+
+  redo(): void {
+    const cs = this.doc.redo();
+    if (cs) this.afterChange(cs, true);
+  }
+
+  private afterChange(cs: ChangeSet, emit: boolean) {
+    if (cs.theme || cs.structure) this.markAllThumbs();
+    cs.slides.forEach((s) => this.staleThumbs.add(s));
+    this.repairSelection();
+    this.invalidate();
+    if (emit) this.emit();
+  }
+
+  /** After undo/delete the current slide or selected objects may be gone. */
+  private repairSelection() {
+    const deck = this.doc.deck();
+    if (!deck.slides.some((s) => s.id === this.slideId)) this.slideId = deck.slides[0].id;
+    const ids = new Set(this.slide.objects.map((o) => o.id));
+    if (this.selection.some((id) => !ids.has(id))) this.selection = this.selection.filter((id) => ids.has(id));
+  }
+
+  /** Replaces the whole document (open file). */
+  load(doc: DeckDocument, fileName: string, handle: FileSystemFileHandle | null = null): void {
+    this.doc.free();
+    this.doc = doc;
+    this.fileName = fileName;
+    this.fileHandle = handle;
+    this.savedRev = doc.rev;
+    this.slideId = doc.deck().slides[0].id;
+    this.selection = [];
+    this.fit = true;
+    this.markAllThumbs();
+    this.invalidate();
+    this.emit();
+  }
+
+  markSaved(): void {
+    this.savedRev = this.doc.rev;
+    this.emit();
+  }
+
+  private markAllThumbs() {
+    this.doc.deck().slides.forEach((s) => this.staleThumbs.add(s.id));
+  }
+
+  // ----- selection & navigation
+
+  select(ids: string[]): void {
+    this.selection = ids;
+    this.invalidate();
+    this.emit();
+  }
+
+  setSlide(id: string): void {
+    if (id === this.slideId) return;
+    this.slideId = id;
+    this.selection = [];
+    this.invalidate();
+    this.emit();
+  }
+
+  setOverlay(o: Partial<Overlay>): void {
+    this.overlay = { ...this.overlay, ...o };
+    this.invalidate();
+  }
+
+  setView(v: View, fit = false): void {
+    this.view = v;
+    this.fit = fit;
+    this.invalidate();
+    this.emit();
+  }
+
+  showError(message: string): void {
+    this.error = message;
+    clearTimeout(this.errorTimer);
+    this.errorTimer = setTimeout(() => {
+      this.error = null;
+      this.emit();
+    }, 4000);
+    this.emit();
+  }
+
+  /** An id not used on any slide, so new objects never morph by accident. */
+  freshId(base: string, alsoTaken: Set<string> = new Set()): string {
+    const used = new Set<string>();
+    const walk = (objs: SlideObject[]) =>
+      objs.forEach((o) => {
+        used.add(o.id);
+        if (o.type === "group") walk(o.children);
+      });
+    this.doc.deck().slides.forEach((s) => walk(s.objects));
+    for (let n = 1; ; n++) if (!used.has(`${base}-${n}`) && !alsoTaken.has(`${base}-${n}`)) return `${base}-${n}`;
+  }
+
+  freshSlideId(): string {
+    const used = new Set(this.doc.deck().slides.map((s) => s.id));
+    for (let n = used.size + 1; ; n++) if (!used.has(`s${n}`)) return `s${n}`;
+  }
+
+  recordFrame(kind: "apply" | "render", ms: number): void {
+    const a = this.perf[kind];
+    a.push(ms);
+    if (a.length > 600) a.shift();
+  }
+}

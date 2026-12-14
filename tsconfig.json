@@ -11,7 +11,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "types": ["vite/client"]
+    "types": ["node"]
   },
   "include": ["packages/*/src", "packages/*/test", "e2e"]
 }

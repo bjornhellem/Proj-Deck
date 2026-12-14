@@ -1,0 +1,136 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import type { CanvasKit, Fonts } from "@deck/renderer";
+import { CanvasView } from "./CanvasView";
+import { Inspector } from "./Inspector";
+import { SlideList } from "./SlideList";
+import type { Interaction } from "./interaction";
+import { openFile, openWithPicker, save } from "./fileio";
+import * as cmd from "./commands";
+import type { EditorStore } from "./store";
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl+";
+
+export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; fonts: Fonts }) {
+  useSyncExternalStore(store.subscribe, store.getVersion);
+  const interaction = useRef<Interaction | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const open = async () => {
+    if (!(await openWithPicker(store))) fileInput.current?.click();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable]")) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      const handled = () => e.preventDefault();
+      if (k === "escape") {
+        if (!interaction.current?.cancel()) store.select([]);
+        return handled();
+      }
+      if (interaction.current?.active) return; // no edits mid-gesture
+      if (mod && k === "z") return handled(), e.shiftKey ? store.redo() : store.undo();
+      if (mod && k === "y") return handled(), store.redo();
+      if (mod && k === "s") return handled(), void save(store, e.shiftKey);
+      if (mod && k === "o") return handled(), void open();
+      if (mod && k === "a") return handled(), cmd.selectAll(store);
+      if (mod && k === "d") return handled(), cmd.duplicateSelection(store);
+      if (mod && k === "g") return handled(), e.shiftKey ? cmd.ungroup(store) : cmd.group(store);
+      if (k === "delete" || k === "backspace") return handled(), cmd.deleteSelection(store);
+      if (k === "]") return handled(), cmd.reorder(store, mod ? Infinity : 1);
+      if (k === "[") return handled(), cmd.reorder(store, mod ? -Infinity : -1);
+      const step = e.shiftKey ? 10 : 1;
+      if (k.startsWith("arrow") && store.selection.length) {
+        handled();
+        const [dx, dy] = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[k] ?? [0, 0];
+        return cmd.nudge(store, dx, dy);
+      }
+      if (k === "pagedown" || (k === "arrowdown" && !store.selection.length)) return handled(), cmd.gotoSlide(store, 1);
+      if (k === "pageup" || (k === "arrowup" && !store.selection.length)) return handled(), cmd.gotoSlide(store, -1);
+    };
+    window.addEventListener("keydown", onKey);
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (store.dirty) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    // Drop a deck.json anywhere to open it.
+    const over = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
+    const dropFile = (e: DragEvent) => {
+      const f = e.dataTransfer?.files[0];
+      if (f) {
+        e.preventDefault();
+        void openFile(store, f);
+      }
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", dropFile);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeunload", beforeUnload);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", dropFile);
+    };
+  }, [store]);
+
+  const sel = store.selectedObjects;
+  return (
+    <div className="app">
+      <header className="toolbar">
+        <div className="group">
+          <button onClick={open} title={`Open (${MOD}O)`} data-testid="open">Open</button>
+          <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
+          <span className="file-name" data-testid="file-name">
+            {store.fileName}
+            {store.dirty ? " •" : ""}
+          </span>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            data-testid="open-input"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void openFile(store, f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+        <div className="group">
+          <button onClick={() => store.undo()} disabled={!store.doc.canUndo} title={`Undo (${MOD}Z)`} data-testid="undo">Undo</button>
+          <button onClick={() => store.redo()} disabled={!store.doc.canRedo} title={`Redo (${isMac ? "⇧⌘Z" : "Ctrl+Shift+Z"})`} data-testid="redo">Redo</button>
+        </div>
+        <div className="group">
+          <button onClick={() => cmd.addShape(store, "rect")} data-testid="add-rect">Rect</button>
+          <button onClick={() => cmd.addShape(store, "ellipse")} data-testid="add-ellipse">Ellipse</button>
+          <button onClick={() => cmd.addShape(store, "star")} data-testid="add-star">Star</button>
+          <button onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
+        </div>
+        <div className="group">
+          <button onClick={() => cmd.reorder(store, 1)} disabled={!sel.length} title="Bring forward (])">Forward</button>
+          <button onClick={() => cmd.reorder(store, -1)} disabled={!sel.length} title="Send backward ([)">Backward</button>
+          <button onClick={() => cmd.group(store)} disabled={sel.length < 2} title={`Group (${MOD}G)`}>Group</button>
+          <button onClick={() => cmd.ungroup(store)} disabled={!sel.some((o) => o.type === "group")} title={`Ungroup (${isMac ? "⇧⌘G" : "Ctrl+Shift+G"})`}>Ungroup</button>
+          <button onClick={() => cmd.deleteSelection(store)} disabled={!sel.length} title="Delete (Del)">Delete</button>
+        </div>
+        <div className="group right">
+          <button onClick={() => store.setView(store.view, true)} title="Zoom to fit">Fit</button>
+          <span className="zoom">{Math.round(store.view.scale * 100)}%</span>
+        </div>
+      </header>
+      <main className="workspace">
+        <SlideList store={store} ck={ck} fonts={fonts} />
+        <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} />
+        <Inspector store={store} />
+      </main>
+      {store.error && (
+        <div className="toast" role="alert" data-testid="error">
+          {store.error}
+        </div>
+      )}
+    </div>
+  );
+}
