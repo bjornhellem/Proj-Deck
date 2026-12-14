@@ -208,3 +208,6 @@ export function rotatePoint(px: number, py: number, cx: number, cy: number, deg:
 export function angleDeg(cx: number, cy: number, px: number, py: number): number {
   return wasmAngleDeg(cx, cy, px, py);
 }
+
+export * from "./deckfile";
+export { crc32, readZip, writeZip, type ZipEntry } from "./zip";
