@@ -3,12 +3,13 @@
 // Every object is drawn in its own local frame: translate to the box centre,
 // rotate, translate back to the box's top-left. Group children are drawn
 // inside their group's frame, so nesting composes naturally.
-import type { Canvas, CanvasKit, Paint, Paragraph as CkParagraph, Path as CkPath } from "canvaskit-wasm";
-import type { Deck, Paragraph, Slide, SlideObject, Theme } from "@deck/core-wasm";
+import type { Canvas, CanvasKit, Paint, Paragraph as CkParagraph, Path as CkPath, TextAlign } from "canvaskit-wasm";
+import type { Deck, Paragraph, Run, Slide, SlideObject, Theme } from "@deck/core-wasm";
 import type { Fx } from "./animation";
 import { resolveColor, resolveFont, type RGBA } from "./color";
 import { FALLBACK_FAMILY, type Fonts } from "./fonts";
 import type { ImageStore } from "./images";
+import { bulletLabels, paragraphIndents } from "./paragraph";
 
 interface PathEntry {
   key: string;
@@ -16,7 +17,8 @@ interface PathEntry {
 }
 interface TextEntry {
   key: string;
-  paras: { p: CkParagraph; y: number }[];
+  /** Laid-out paragraphs (and bullets) with their offsets in the box. */
+  paras: { p: CkParagraph; x: number; y: number }[];
   height: number;
 }
 
@@ -147,7 +149,7 @@ export class SlideRenderer {
         const dy = va === "middle" ? (h - t.height) / 2 : va === "bottom" ? h - t.height : 0;
         if (opacity < 1) this.saveAlphaLayer(canvas, opacity);
         if (k !== 1) canvas.scale(k, k);
-        for (const { p, y } of t.paras) canvas.drawParagraph(p, 0, dy + y);
+        for (const { p, x, y } of t.paras) canvas.drawParagraph(p, x, dy + y);
         if (opacity < 1) canvas.restore();
         break;
       }
@@ -260,41 +262,52 @@ export class SlideRenderer {
     hit?.paras.forEach(({ p }) => p.delete());
     const { ck } = this;
     const paras: TextEntry["paras"] = [];
-    let y = 0;
-    for (const para of text) {
-      y += para.spaceBefore ?? 0;
-      const style = new ck.ParagraphStyle({
-        textAlign: { left: ck.TextAlign.Left, center: ck.TextAlign.Center, right: ck.TextAlign.Right, justify: ck.TextAlign.Justify }[para.align ?? "left"],
-        textStyle: { fontFamilies: [FALLBACK_FAMILY], fontSize: 32 },
+    const labels = bulletLabels(text);
+    const align = { left: ck.TextAlign.Left, center: ck.TextAlign.Center, right: ck.TextAlign.Right, justify: ck.TextAlign.Justify };
+    const textStyle = (run: Run, para: Paragraph) => {
+      const family = resolveFont(run.font, theme);
+      const weight = run.weight ?? 400;
+      const c = resolveColor(run.color ?? "theme.fg", theme);
+      return new ck.TextStyle({
+        fontFamilies: this.fonts.families.has(family) ? [family, FALLBACK_FAMILY] : [FALLBACK_FAMILY],
+        fontSize: run.size ?? 32,
+        fontStyle: { weight: { value: weight }, slant: run.italic ? ck.FontSlant.Italic : ck.FontSlant.Upright },
+        // Variable fonts: drive the weight axis directly.
+        fontVariations: [{ axis: "wght", value: weight }],
+        heightMultiplier: para.lineHeight ?? 1.2,
+        halfLeading: true,
+        decoration: run.underline ? ck.UnderlineDecoration : ck.NoDecoration,
+        color: ck.Color4f(c[0], c[1], c[2], c[3]),
       });
+    };
+    const build = (para: Paragraph, runs: Run[], textAlign: TextAlign, w: number) => {
+      const style = new ck.ParagraphStyle({ textAlign, textStyle: { fontFamilies: [FALLBACK_FAMILY], fontSize: 32 } });
       const b = ck.ParagraphBuilder.MakeFromFontProvider(style, this.fonts.provider);
-      const runs = para.runs.length ? para.runs : [{ text: "" }];
       for (const run of runs) {
-        const family = resolveFont(run.font, theme);
-        const weight = run.weight ?? 400;
-        const c = resolveColor(run.color ?? "theme.fg", theme);
-        b.pushStyle(
-          new ck.TextStyle({
-            fontFamilies: this.fonts.families.has(family) ? [family, FALLBACK_FAMILY] : [FALLBACK_FAMILY],
-            fontSize: run.size ?? 32,
-            fontStyle: { weight: { value: weight }, slant: run.italic ? ck.FontSlant.Italic : ck.FontSlant.Upright },
-            // Variable fonts: drive the weight axis directly.
-            fontVariations: [{ axis: "wght", value: weight }],
-            heightMultiplier: para.lineHeight ?? 1.2,
-            halfLeading: true,
-            decoration: run.underline ? ck.UnderlineDecoration : ck.NoDecoration,
-            color: ck.Color4f(c[0], c[1], c[2], c[3]),
-          }),
-        );
+        b.pushStyle(textStyle(run, para));
         b.addText(run.text);
         b.pop();
       }
       const p = b.build();
       b.delete();
-      p.layout(Math.max(1, width));
-      paras.push({ p, y });
+      p.layout(Math.max(1, w));
+      return p;
+    };
+    let y = 0;
+    text.forEach((para, i) => {
+      y += para.spaceBefore ?? 0;
+      const { textX, bulletX } = paragraphIndents(para);
+      const runs = para.runs.length ? para.runs : [{ text: "" }];
+      const p = build(para, runs, align[para.align ?? "left"], width - textX);
+      paras.push({ p, x: textX, y });
+      const label = labels[i];
+      if (label) {
+        // The bullet takes the first run's look (font, size, colour), at regular weight.
+        const first = runs[0];
+        paras.push({ p: build(para, [{ ...first, text: label, weight: 400, italic: false, underline: false }], ck.TextAlign.Left, 1e4), x: bulletX, y });
+      }
       y += p.getHeight() + (para.spaceAfter ?? 0);
-    }
+    });
     const entry = { key: k, paras, height: y };
     this.texts.set(key, entry);
     return entry;

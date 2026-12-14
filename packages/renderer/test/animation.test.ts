@@ -33,3 +33,36 @@ describe("animation", () => {
     expect(phaseLength(slide, "exit")).toBe(0);
   });
 });
+
+import { phaseFx as fxAt, sampleEmphasis } from "../src/animation";
+import { bulletLabels, paragraphIndents } from "../src/paragraph";
+
+describe("emphasis", () => {
+  it("is transient and composes with enter", () => {
+    for (const type of ["fade", "rise", "pop", "draw", "spin"] as const) {
+      const a = { type, delay: 1, duration: 1 };
+      expect(sampleEmphasis(a, 0.5)).toEqual({ alpha: 1, dx: 0, dy: 0, scale: 1, rotate: 0, reveal: 1 });
+      expect(sampleEmphasis(a, 2.5)).toEqual({ alpha: 1, dx: 0, dy: 0, scale: 1, rotate: 0, reveal: 1 });
+    }
+    expect(sampleEmphasis({ type: "pop", delay: 0, duration: 1 }, 0.5).scale).toBeGreaterThan(1.1);
+    const slide = { id: "s", objects: [{ id: "a", type: "rect", x: 0, y: 0, w: 1, h: 1, enter: { type: "fade", duration: 1 }, emphasis: { type: "pop", delay: 1, duration: 1 } }] } as never;
+    expect(phaseLength(slide, "enter")).toBe(2);
+    expect(phaseLength(slide, "enter", () => false)).toBe(2); // emphasis still plays
+    const mid = fxAt(slide, "enter", 1.5).get("a")!;
+    expect(mid.alpha).toBe(1);
+    expect(mid.scale).toBeGreaterThan(1);
+  });
+});
+
+describe("paragraph layout", () => {
+  const p = (bullet: string, level = 0, size?: number) => ({ bullet, level, runs: [{ text: "x", ...(size ? { size } : {}) }] }) as never;
+  it("numbers consecutive items per level and restarts", () => {
+    expect(bulletLabels([p("number"), p("number"), p("number", 1), p("number", 1), p("number"), p("none"), p("number"), p("disc", 1)])).toEqual([
+      "1.", "2.", "1.", "2.", "3.", null, "1.", "◦",
+    ]);
+  });
+  it("hangs bullets by one indent step of the base size", () => {
+    expect(paragraphIndents(p("disc", 0, 40))).toEqual({ bulletX: 0, textX: 56 });
+    expect(paragraphIndents(p("none", 2))).toEqual({ bulletX: 89.6, textX: 89.6 });
+  });
+});

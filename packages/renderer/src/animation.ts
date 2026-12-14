@@ -85,21 +85,59 @@ export function sampleExit(a: Animation, t: number): Fx {
   return effect(a.type, 1 - ease(a.easing ?? "easeOutCubic", progress(a, t)), true);
 }
 
-/** Longest enter (or exit) animation among the slide's top-level objects, in seconds. */
+/**
+ * Effect of an emphasis animation t seconds after the enter phase began.
+ * Emphasis is transient: identity before it starts and after it ends.
+ */
+export function sampleEmphasis(a: Animation, t: number): Fx {
+  const p = progress(a, t);
+  if (p <= 0 || p >= 1) return IDENTITY;
+  const q = ease(a.easing ?? "easeInOutQuad", p);
+  const env = Math.sin(Math.PI * Math.min(1, Math.max(0, q))); // 0 → 1 → 0
+  switch (a.type) {
+    case "fade":
+      return { ...IDENTITY, alpha: 1 - 0.7 * env };
+    case "rise":
+      return { ...IDENTITY, dy: -40 * env };
+    case "pop":
+      return { ...IDENTITY, scale: 1 + 0.18 * env };
+    case "spin":
+      return { ...IDENTITY, rotate: 360 * q };
+    case "draw":
+      // Wipe out and back in.
+      return { ...IDENTITY, reveal: Math.abs(1 - 2 * q) };
+  }
+}
+
+/** Two effects applied together. */
+export function composeFx(a: Fx, b: Fx): Fx {
+  return { alpha: a.alpha * b.alpha, dx: a.dx + b.dx, dy: a.dy + b.dy, scale: a.scale * b.scale, rotate: a.rotate + b.rotate, reveal: Math.min(a.reveal, b.reveal) };
+}
+
+/**
+ * Length of a phase in seconds: the latest end among its animations. The enter
+ * phase also covers emphasis animations, which play after the slide arrives.
+ * `only` limits which objects' enter/exit animations count (emphasis always counts).
+ */
 export function phaseLength(slide: Slide, kind: "enter" | "exit", only?: (o: SlideObject) => boolean): number {
-  return Math.max(0, ...slide.objects.filter((o) => !only || only(o)).map((o) => animationEnd(o[kind])));
+  return Math.max(
+    0,
+    ...slide.objects.map((o) => Math.max(!only || only(o) ? animationEnd(o[kind]) : 0, kind === "enter" ? animationEnd(o.emphasis) : 0)),
+  );
 }
 
 /**
  * Effects for every animated top-level object at time t of a phase.
- * `only` limits which objects animate (e.g. not those arriving by morph).
+ * `only` limits which objects play their enter/exit (e.g. not those arriving by morph).
  */
 export function phaseFx(slide: Slide, kind: "enter" | "exit", t: number, only?: (o: SlideObject) => boolean): Map<string, Fx> {
   const out = new Map<string, Fx>();
   for (const o of slide.objects) {
     const a = o[kind];
-    if (!a || (only && !only(o))) continue;
-    out.set(o.id, kind === "enter" ? sampleEnter(a, t) : sampleExit(a, t));
+    let fx: Fx | null = null;
+    if (a && (!only || only(o))) fx = kind === "enter" ? sampleEnter(a, t) : sampleExit(a, t);
+    if (kind === "enter" && o.emphasis) fx = composeFx(fx ?? IDENTITY, sampleEmphasis(o.emphasis, t));
+    if (fx) out.set(o.id, fx);
   }
   return out;
 }
