@@ -11,7 +11,7 @@
     "build": "pnpm --filter @deck/editor build",
     "test": "vitest run",
     "test:rust": "cargo test",
-    "test:e2e": "playwright test --trace off",
+    "test:e2e": "pnpm build:player && playwright test --trace off",
     "typecheck": "tsc -p tsconfig.json",
     "build:player": "node scripts/pack-deck.mjs schema/examples/demo.deck.json packages/player/public/demo.deck && pnpm --filter @deck/player build",
     "pack": "node scripts/pack-deck.mjs"

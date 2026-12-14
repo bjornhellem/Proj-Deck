@@ -8,7 +8,7 @@
 //      only objects that are new on B — morphing objects are already in place)
 // Pressing "next" while any of this runs jumps to the end of it.
 import type { Surface } from "canvaskit-wasm";
-import type { DeckDocument, Slide, SlideObject } from "@deck/core-wasm";
+import { referencedAssets, type DeckDocument, type Slide, type SlideObject } from "@deck/core-wasm";
 import { DomOverlay, IDENTITY, ImageStore, SlideRenderer, ease, phaseFx, phaseLength, type Assets, type CanvasKit, type Fonts, type Fx } from "@deck/renderer";
 
 export interface PresentationOptions {
@@ -109,6 +109,37 @@ export class Presentation {
 
     this.layout();
     this.startEnter(new Set());
+    // Warm up again once every image is decoded (image shaders differ).
+    const images = referencedAssets(o.doc.deck(), false).filter((src) => /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(src));
+    void Promise.all(images.map((src) => this.images.whenLoaded(src))).then(() => {
+      this.warm = false;
+      this.invalidate();
+    });
+  }
+
+  private warm = false;
+
+  /**
+   * Skia compiles GPU shaders the first time it meets a kind of drawing, which
+   * would make the first transition stutter. Draw every slide, and the midpoint
+   * of every transition, once up front (the real frame then overwrites it).
+   */
+  private warmUp(c: import("canvaskit-wasm").Canvas) {
+    const deck = this.o.doc.deck();
+    const paint = new this.o.ck.Paint();
+    paint.setAlphaf(0.5);
+    this.slides.forEach((slide, i) => {
+      c.saveLayer(paint);
+      this.renderer.drawSlide(c, deck, slide, { media: "skip" });
+      c.restore();
+      const prev = this.slides[i - 1];
+      if (prev && slide.transition?.type === "morph") {
+        const f = this.o.doc.morphFrame(prev.id, slide.id, 0.5);
+        if (f) this.renderer.drawScene(c, deck, { key: "morph", background: f.background, objects: f.objects }, { media: "skip" });
+      }
+    });
+    paint.delete();
+    this.warm = true;
   }
 
   private wasFullscreen = false;
@@ -252,6 +283,7 @@ export class Presentation {
     const view = { scale: this.view.scale, ox: 0, oy: 0 };
     c.save();
     c.scale(this.view.dpr * this.view.scale, this.view.dpr * this.view.scale);
+    if (!this.warm) this.warmUp(c);
     let animating = true;
     const p = this.phase;
 
@@ -265,7 +297,15 @@ export class Presentation {
         const f = this.o.doc.morphFrame(from.id, slide.id, t)!;
         const objects = f.objects.filter((o) => pairs.has(o.id.replace(/~from$/, "")) || !pending.has(o.id) || from.objects.some((a) => a.id === o.id));
         this.lastFrame = objects;
-        this.renderer.drawScene(c, deck, { key: "morph", background: f.background, objects }, { media: "skip" });
+        // Text keeps the layout of the slide it belongs to and scales with its box.
+        const textWidths = new Map<string, number>();
+        for (const o of objects) {
+          if (o.type !== "text") continue;
+          const outgoing = o.id.endsWith("~from") || !slide.objects.some((b) => b.id === o.id);
+          const src = (outgoing ? from : slide).objects.find((x) => x.id === o.id.replace(/~from$/, ""));
+          if (src) textWidths.set(o.id, src.w);
+        }
+        this.renderer.drawScene(c, deck, { key: "morph", background: f.background, objects }, { media: "skip", textWidths });
         this.overlay.update(objects, view);
         if (t >= 1) this.startEnter(pairs);
       } else {

@@ -31,6 +31,12 @@ export interface DrawOptions {
   media?: "skip" | "poster";
   /** Per-object animation effects (top-level ids). */
   fx?: Map<string, Fx>;
+  /**
+   * Width to lay text out at, per top-level text object; the text is then
+   * scaled to the object's actual box. Used by morphs so text scales smoothly
+   * instead of re-wrapping (and re-laying out) every frame.
+   */
+  textWidths?: Map<string, number>;
 }
 
 /** What to draw: a slide, or a computed frame such as a morph step. */
@@ -51,6 +57,8 @@ export class SlideRenderer {
   private imagePaint: Paint;
   private paths = new Map<string, PathEntry>();
   private texts = new Map<string, TextEntry>();
+  /** Cache key part for the current theme (computed once per scene). */
+  private themeKey = "";
 
   constructor(
     private ck: CanvasKit,
@@ -77,6 +85,7 @@ export class SlideRenderer {
   /** Draws any scene: background over the whole slide, then the objects. */
   drawScene(canvas: Canvas, deck: Deck, scene: Scene, opts: DrawOptions = {}): void {
     const { theme, size } = deck;
+    this.themeKey = JSON.stringify(theme);
     this.setColor(this.fill, resolveColor(scene.background, theme), 1);
     canvas.drawRect(this.ck.LTRBRect(0, 0, size.w, size.h), this.fill);
     this.drawObjects(canvas, theme, scene.key, scene.objects, opts);
@@ -85,6 +94,7 @@ export class SlideRenderer {
 
   /** Draws objects only (no background), e.g. to layer a slide over another. */
   drawObjects(canvas: Canvas, theme: Theme, key: string, objects: SlideObject[], opts: DrawOptions = {}): void {
+    if (!this.themeKey) this.themeKey = JSON.stringify(theme);
     for (const o of objects) this.drawObject(canvas, theme, `${key}/`, o, 1, opts, opts.fx?.get(o.id));
   }
 
@@ -128,10 +138,15 @@ export class SlideRenderer {
         break;
       }
       case "text": {
-        const t = this.textLayout(key, o.text, o.w, theme);
+        // Lay out at the given width (morphs) and scale to the box, or at the box width.
+        const lw = opts.textWidths?.get(o.id) ?? o.w;
+        const k = lw > 0 ? o.w / lw : 1;
+        const t = this.textLayout(key, o.text, lw, theme);
+        const h = o.h / k; // box height in layout units
         const va = o.verticalAlign ?? "top";
-        const dy = va === "middle" ? (o.h - t.height) / 2 : va === "bottom" ? o.h - t.height : 0;
+        const dy = va === "middle" ? (h - t.height) / 2 : va === "bottom" ? h - t.height : 0;
         if (opacity < 1) this.saveAlphaLayer(canvas, opacity);
+        if (k !== 1) canvas.scale(k, k);
         for (const { p, y } of t.paras) canvas.drawParagraph(p, 0, dy + y);
         if (opacity < 1) canvas.restore();
         break;
@@ -239,7 +254,7 @@ export class SlideRenderer {
 
   /** Lays out paragraphs to the box width. Cached per object until text/width/theme change. */
   private textLayout(key: string, text: Paragraph[], width: number, theme: Theme): TextEntry {
-    const k = `${width}|${JSON.stringify(text)}|${JSON.stringify(theme)}`;
+    const k = `${width}|${JSON.stringify(text)}|${this.themeKey || JSON.stringify(theme)}`;
     const hit = this.texts.get(key);
     if (hit?.key === k) return hit;
     hit?.paras.forEach(({ p }) => p.delete());
