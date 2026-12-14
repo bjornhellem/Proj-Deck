@@ -1,62 +1,55 @@
 # Progress
 
-## Status: M2 complete, awaiting review (branch `m2-media-present`, based on `m1-core-editor`)
+## Status: M3 complete, awaiting review (branch `m3-text-animation`, based on `m2-media-present`)
 
-### M2 "done when" check
-All verified by Playwright tests in `e2e/m2.spec.ts`:
-- **The demo presents with smooth morphs between at least three slides.** The demo now has 5 slides, each arriving by morph. The test presents it and checks mid-transition frames: the orb flies and changes colour, the card rotates, the star spins, the photo fades in, and on the last slide the photo grows to full-bleed while its crop is interpolated (Ken Burns).
-- **Video plays.** On slide 4 the video autoplays (muted, looping) and its time advances. It also plays in the standalone player.
-- **The player works from a static web server.** `pnpm build:player` output is served by a plain Node static server (`scripts/serve-static.mjs`). The test loads the page, navigates by click and keys, and checks the video plays from the `.deck`'s own assets.
-- Also tested:
-  - embeds that refuse framing (X-Frame-Options, CSP `frame-ancestors`) or can't be reached show the fallback image and a link, and a framable page loads live;
-  - inserting an image, cropping it, saving as `.deck`, reloading and reopening gives the same JSON and the same asset files.
+### M3 scope check
+All verified by Playwright tests in `e2e/m3.spec.ts` (12 end-to-end tests pass across M1–M3):
+- **Rich text editing:** a ProseMirror overlay while editing, CanvasKit rendering otherwise. Fonts, size, weight, italic, underline, colour, alignment, bullets and numbering, indent levels and line height.
+  - The test edits the title in place, styling one word and adding a numbered list with a nested item, then checks the saved runs and paragraphs.
+  - The box grows to fit, and a single undo reverts the whole editing session.
+  - New text boxes open for typing; formatting with no text selected applies to the whole box.
+- **Animation panel:** enter, emphasis and exit effects with delay, duration and easing, plus build-order lists (reorder, Sequence, Together).
+  - **Preview slide** plays the previous slide into this one, with the transition and animations, using the real presenter over the canvas.
+  - The panel says when an animation will be skipped because the object morphs.
+- **Morph preview:** objects that morph into the next slide get violet outlines and an "→ n" tag, plus a dashed ghost of where they land with an arrow. It can be turned off with the **Morphs** toggle, and the inspector notes "Morphs into slide n".
 
-### Smoothness, measured honestly
-- Our own work per presenter frame is small: p95 ≈ 8 ms, and 1.5–2.6 ms median per morph frame.
-- In this CI container the browser has no GPU (SwiftShader software rendering). At 1400×820 frames arrive every ~25 ms (~40 fps), limited by software rasterisation of a full-window canvas.
-- At a quarter of the pixels (700×410) every transition runs at 60 fps. A blank WebGL page in the same setup runs at 60 fps, and our JS work stays far below a frame.
-- I expect 60 fps on a laptop with a GPU, but **I couldn't verify that here**. Please try `pnpm dev` → Present on real hardware.
-- Two fixes came out of profiling:
-  - text in morphs now scales instead of being re-laid out each frame (3.9 → 0.1 ms per frame);
-  - the presenter warms up GPU shaders before the first transition.
-
-### Done in M2
-- **Core (Rust):** `morph.rs` (match by id, interpolate geometry, colour in linear light, radius, stroke width, crop; cross-fade on content changes) and `easing.rs`, both exposed to TS.
-- **`.deck` packages:** dependency-free zip reader/writer (platform `CompressionStream`), with CRC checks, path-traversal protection and deterministic output. It interoperates with `zip`/`unzip` (tested).
+### Done in M3
 - **Renderer:**
-  - `Assets` and `ImageStore`, for images with crop and corner radius;
-  - posters and fallback images in thumbnails;
-  - enter/exit animation effects (fade, rise, pop, spin, draw);
-  - `DomOverlay` for video and iframes, kept in the same frame and transform as the canvas, with embed refusal detection.
-- **Player (`packages/player`):** `Presentation` handles exit → transition → enter phases, fullscreen, keys and click, and letterboxing. The embeddable bundle offers `<deck-player>` and `mountPlayer()`, and comes with a demo page.
-- **Editor:**
-  - insert images and videos (button or drag & drop; posters are generated automatically) and web embeds;
-  - media inspector: crop, fit to image, replace, video flags, embed URL and fallback;
-  - selection chrome on a layer above the media;
-  - `.deck` open/save (switching from `deck.json` to `.deck` once the deck holds assets);
-  - Present mode (F5), sharing the player's `Presentation`.
-- **Demo:** two media slides with generated assets in `schema/examples/assets/` (an abstract JPEG, a 4 s VP9 WebM and its poster). The core tests now use a stable 3-slide fixture, `schema/examples/basic.deck.json`.
+  - bullets (•/◦/▪ by level, or numbers with restarts) and hanging indents, from shared rules (`renderer/src/paragraph.ts`) used by both the canvas and the editor;
+  - empty lines keep their style's height;
+  - emphasis animations (transient: fade, rise, pop, spin, draw), composed into the enter phase.
+- **Editor, text:**
+  - `text/schema.ts`, `convert.ts` (lossless, unit-tested), `session.ts` (in-place editing, live `setText` inside one transaction, auto-grow) and `format.ts` (one formatting API for selection or whole box);
+  - shortcuts: Ctrl/Cmd+B/I/U, Ctrl/Cmd+Shift+7/8, Tab/Shift+Tab, Enter continues lists (and ends them on an empty item), Esc.
+- **Editor, panels:**
+  - Design/Animate tabs, `AnimationPanel.tsx`, `preview.ts`, morph preview in `chrome.ts`;
+  - error boundaries so a panel error can't take down the canvas.
+- **Presenter fixes found while testing:**
+  - it keeps its container's own positioning;
+  - a long frame stall (e.g. the GPU compiling shaders on first use) pauses the animation clock instead of skipping the animation;
+  - shader warm-up time no longer counts against the first transition.
 
-### Decisions made during M2 (easy to revisit)
-- **Morph matches top-level objects only.** Groups morph as a unit.
-- **New objects that have an `enter` animation** wait for it instead of fading in during a morph. **Objects that morph** skip their exit and enter animations.
-- **Pressing next mid-animation** completes the animation; the next press advances. Going back shows the slide fully built.
-- **The `draw` animation is a left-to-right reveal** for now; a true stroke-tracing effect can come later.
-- **Text in a morph scales with its box** (Keynote-style) rather than re-wrapping.
-- **Embeds are sandboxed** (`allow-scripts allow-same-origin allow-forms allow-popups allow-presentation`) and inert in the editor. They're live in the presenter, where clicking them doesn't advance the slide.
-- **Videos without `autoplay`** show controls in the presenter. Unmuted autoplay that the browser blocks falls back to muted.
-- **Asset names** come from the file name, made unique (`assets/aurora-2.jpg`). Unreferenced assets are dropped on save.
-- **The demo now starts from `demo.deck`** (assets bundled in memory). `?deck=<url>` accepts a `.deck` or a `deck.json`.
+### Decisions made during M3 (easy to revisit)
+- **Each run property is its own ProseMirror mark** (font, size, weight, colour, italic, underline), matching the format one-to-one.
+- **Text edits apply to the document live** (inside one transaction), not only on exit. Other views stay current, and undo treats the session as one step.
+- **Text boxes grow to fit while typing** but never shrink automatically.
+- **Formatting with no text selected** applies to the whole box (PowerPoint-like).
+- **Build order is carried by `delay`.** The format has no order field. Moving an item swaps start times with its neighbour; with equal start times, the item that should come second is delayed by 0.1 s.
+- **Emphasis plays during the enter phase**, timed from the slide's arrival, including on objects that arrived by morph.
+- **Indent step = 1.4 × the paragraph's base size** (its first run's size).
 
 ### Dependencies
-None added in M2. The zip support uses web-platform APIs, and `scripts/pack-deck.mjs` imports the TS source directly through Node's built-in type stripping (Node ≥ 22.18). Still awaiting your confirmation from M1: `@types/react`, `@types/react-dom`, `@types/node`, `@vitejs/plugin-react`.
+- **Added in M3:** `prosemirror-model`, `prosemirror-state`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-history` (the core ProseMirror packages; you chose ProseMirror).
+- **Still awaiting your confirmation from M1:** `@types/react`, `@types/react-dom`, `@types/node`, `@vitejs/plugin-react`.
 
 ## Known issues / notes
-- **DOM media always sits above canvas content**, regardless of z-order (a shape placed "in front of" a video shows behind it). Fixing it means splitting the canvas into layers around each media element; worth doing if decks need it.
-- **Embed refusal detection is best-effort.** Browsers don't expose blocked frames. We catch unreachable hosts, and X-Frame-Options/CSP when the server allows CORS; otherwise a page that refuses framing shows the browser's error page until the 10 s timeout. A desktop (Electron) build can check headers reliably.
-- **Under SwiftShader**, Chromium sometimes composites a black rectangle near a playing `<video>` above a WebGL canvas. The canvas pixels themselves are correct (verified by reading them back), so this is a compositor issue in software GL. If it shows up on real hardware, the player accepts `renderer="software"`.
-- **WASM sizes are unchanged from M1.** The core WASM is ~900 KB (~240 KB gzipped) and CanvasKit 7.3 MB (3 MB gzipped).
-- **A bare `deck.json` opened from disk can't reach its asset folder** (browsers don't grant directory access from a file picker). The editor warns, shows placeholders, and saves it back as `deck.json`. Opening the deck via `?deck=<url>` or as a `.deck` works.
+- **While editing, text is laid out by the browser, not CanvasKit.** Same fonts, sizes and indents, but line breaks can differ in rare cases (e.g. justified text). They match in all the test cases.
+- **Copy/paste into the text editor** keeps our own styles; pasting from other apps brings plain text with bold/italic/underline only.
+- **Carried over from M2:**
+  - DOM media always draws above canvas content;
+  - embed-refusal detection is best-effort;
+  - under SwiftShader a black rectangle can appear near playing video (canvas pixels verified correct);
+  - full-window presenting runs at ~40 fps here only because this container has no GPU.
 
-## Next: M3 (text and animation editing)
-Rich text editing (ProseMirror or Lexical, your choice), animation panel with preview, morph preview in the editor.
+## Next: M4 (AI interface)
+`packages/mcp`: an MCP server with `get_deck`, `get_slide`, `list_objects`, `apply_ops`, `render_slide_png`; the editor live-reloads when the file changes on disk.

@@ -105,7 +105,7 @@ Paragraph:
 |---|---|---|
 | `runs` | | Required. |
 | `align` | `left` | `left`, `center`, `right`, `justify`. |
-| `bullet` | `none` | `none`, `disc`, `number` (rendered from M3). |
+| `bullet` | `none` | `none`, `disc`, `number`. |
 | `level` | 0 | Indent level 0–8. |
 | `lineHeight` | 1.2 | Multiple of the font size, 0.5–4. |
 | `spaceBefore`, `spaceAfter` | 0 | Units. |
@@ -120,6 +120,8 @@ Run:
 | `weight` | 400 | 100, 200, … 900. |
 | `italic`, `underline` | false | |
 | `color` | `theme.fg` | |
+
+**Indents and bullets.** One indent step is 1.4 × the paragraph's base size (the size of its first run). A plain paragraph is indented by `level` steps. A bulleted one hangs: the bullet sits at `level` steps and the text starts one step further. Bullets take the first run's font, size and colour. `disc` cycles •, ◦, ▪ by level. `number` counts consecutive numbered paragraphs at the same level ("1.", "2.", …); a shallower paragraph, or an unnumbered one at the same level, restarts the count. An empty paragraph keeps a run with empty text, so a blank line has the height of its style.
 
 ```json
 { "id": "title", "type": "text", "x": 120, "y": 280, "w": 860, "h": 240,
@@ -165,7 +167,9 @@ Presenting, moving from slide A to slide B runs:
 | `spin` | half a turn and scale 0.5 → 1 | reverse |
 | `draw` | revealed left to right | hidden right to left |
 
-`emphasis` is reserved; it plays from M3.
+`emphasis` plays during the enter phase, `delay` seconds after the slide arrives, and returns the object to rest when it ends: `fade` dims briefly, `rise` hops up, `pop` pulses larger, `spin` turns once, `draw` wipes out and back in. Emphasis plays even on objects that arrived by morph.
+
+**Build order** is expressed by `delay` alone (there's no separate order field): animations of a phase start in order of their delays. "One after another" means each delay equals the previous one's delay plus its duration.
 
 ## Validation
 

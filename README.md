@@ -18,7 +18,7 @@ pnpm build:wasm                  # Rust core → packages/core-wasm/pkg
 pnpm dev                         # editor at http://localhost:5173
 ```
 
-The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.deck` or `deck.json` from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads a `.deck` or `deck.json` (or drop one on the window); **Save** writes it back, as a `.deck` package once the deck contains images or video. **Media…** inserts images and videos (or drop them on the canvas), **Web…** embeds a live page, and **Present** (F5) presents from the current slide.
+The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.deck` or `deck.json` from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads a `.deck` or `deck.json` (or drop one on the window); **Save** writes it back, as a `.deck` package once the deck contains images or video. **Media…** inserts images and videos (or drop them on the canvas), **Web…** embeds a live page, and **Present** (F5) presents from the current slide. The **Animate** tab sets enter, emphasis and exit animations and their order, and **Preview slide** plays the slide's arrival. With **Morphs** on, objects that morph into the next slide get violet outlines, with a dashed ghost and an arrow showing where they go.
 
 | Keys | |
 |---|---|
@@ -29,6 +29,9 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z | undo, redo |
 | Ctrl/Cmd+D, Ctrl/Cmd+G, Shift+Ctrl/Cmd+G | duplicate, group, ungroup |
 | `]` `[` (with Ctrl/Cmd: to front/back) | bring forward, send backward |
+| Double-click text, or Enter | edit it in place (Esc or click outside to finish) |
+| While editing: Ctrl/Cmd+B / I / U | bold, italic, underline |
+| While editing: Ctrl/Cmd+Shift+8 / 7, Tab / Shift+Tab | bullets, numbering, indent / outdent (Enter continues a list) |
 | Delete, Esc | delete, deselect / cancel a drag |
 | F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |

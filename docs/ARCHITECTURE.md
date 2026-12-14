@@ -50,13 +50,24 @@ Ops, change sets and snapshots cross as **JSON strings** (serde_json on the Rust
 - **Assets:** `Assets` (renderer) holds asset bytes in memory (from a `.deck`, or inserted in the editor) and resolves other paths against the deck's URL. `.deck` zips are read and written in TS without dependencies, using the platform's `CompressionStream("deflate-raw")`.
 - **Images** are decoded once into CanvasKit images with mipmaps (`ImageStore`) and drawn with crop and corner radius by CanvasKit.
 - **Video and embeds** live in `DomOverlay`: one container carries the view transform as CSS, and each element gets the same centre-rotate transform the canvas uses. The canvas and the overlay update in the same animation frame. Elements are keyed by id + source, so a video persists across a morph. Embeds are sandboxed iframes. Browsers don't tell the embedding page when a frame is refused, so the overlay checks reachability (a `no-cors` request), reads `X-Frame-Options` / CSP `frame-ancestors` when CORS allows, and falls back after a timeout. A fallback shows the `fallbackImage` and a link to open the page.
-- **Editor layers:** CanvasKit slide → DOM media → Canvas2D chrome (selection, handles, guides, outside-slide dimming), so handles stay above videos. The chrome canvas takes pointer input; in the editor, media elements are inert.
+- **Editor layers:** CanvasKit slide → DOM media → Canvas2D chrome (selection, handles, guides, morph preview, outside-slide dimming) → the text editor while editing. Handles stay above videos. The chrome canvas takes pointer input; in the editor, media elements are inert.
+- **Animation preview** in the editor runs the real `Presentation` in a box over the canvas: the previous slide, built, then into the current one.
+- **Stalls:** if more than 100 ms passes between animation frames (say, the GPU compiling shaders), the presenter pauses its clock instead of skipping ahead.
 - **Presentation** (`packages/player`): letterboxed canvas + overlay, keyboard/click navigation, a small phase machine (exit → transition → enter), and fullscreen. Before presenting it draws each slide and morph midpoint once off-screen so Skia compiles its GPU shaders up front, and during morphs text keeps its layout and scales (no re-layout per frame).
 - **Player bundle:** `pnpm build:player` produces `packages/player/dist/deck-player.js` plus assets, all loaded relative to the script, so the folder can be copied to any static host. `<deck-player src="talk.deck">` or `mountPlayer(el, { src })`.
 
 ## Editor (`packages/editor`)
 
 React owns the chrome (slide list, property panel, toolbar). The canvas is **not** React-rendered: a single `<canvas>` driven by a `requestAnimationFrame` loop, with pointer events going to a small tool state machine (idle → pressing → dragging/resizing/rotating/marquee). React subscribes to the core's revision number and re-renders panels only on commit, not on every drag frame. Open/save uses the File System Access API where available, with `<input type=file>` / download as fallback.
+
+## Text editing
+
+The canvas renders text with CanvasKit. While a text box is being edited, a **ProseMirror** view replaces it in place:
+- **Positioning:** the view is placed with the same transform as the canvas (view scale and offset, then the object's centre rotation). Inside it 1 CSS px = 1 slide unit, so sizes, line heights and indents carry over unchanged, and the bundled fonts are registered as DOM `FontFace`s too.
+- **Schema:** it mirrors the format. Paragraphs carry `align`, `bullet`, `level`, `lineHeight` and spacing; each run property (font, size, weight, italic, underline, colour) is its own mark. Conversion both ways is lossless (unit-tested).
+- **Shared layout:** bullet labels and hanging indents come from the renderer's shared rules (`paragraph.ts`), applied as decorations, so editing and rendering agree.
+- **Undo:** each edit is written back as a `setText` op inside a transaction opened when editing starts. Canvas, thumbnails and other views stay live, and the whole session is one undo step. Inside the session, ProseMirror's own history handles Ctrl/Cmd+Z.
+- **Formatting:** the inspector acts on the selection while editing, and on the whole box otherwise (`text/format.ts`).
 
 ## Files and versioning
 
