@@ -1,0 +1,24 @@
+{
+  "name": "proj-deck",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build:wasm": "wasm-pack build crates/deck-core --target web --release --out-dir ../../packages/core-wasm/pkg --out-name deck_core",
+    "gen:types": "node scripts/gen-types.mjs",
+    "validate:examples": "node scripts/validate-examples.mjs",
+    "dev": "pnpm --filter @deck/editor dev",
+    "build": "pnpm --filter @deck/editor build",
+    "test": "vitest run",
+    "test:rust": "cargo test",
+    "test:e2e": "playwright test --trace off",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "ajv": "8.20.0",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

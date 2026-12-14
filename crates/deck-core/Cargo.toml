@@ -3,7 +3,6 @@ name = "deck-core"
 version = "0.1.0"
 edition = "2021"
 description = "Document model, operations, undo/redo, geometry and morph for deck/0.1"
-license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
