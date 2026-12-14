@@ -42,7 +42,7 @@ Ops, change sets and snapshots cross as **JSON strings** (serde_json on the Rust
 - Keeps a cache per object (SkPath, Paragraph, Image) keyed by object revision; a frame is "for each visible object: save, concat transform, draw cached thing, restore". At 200 objects that is well within budget; we redraw the whole slide each frame rather than tracking damage rectangles.
 - **View transform:** one 2D matrix (slide units → CSS px, × devicePixelRatio for the canvas). The DOM overlay applies the same matrix as a CSS `transform` on a container, and each `<video>`/`<iframe>` gets its own `translate/rotate` inside it, so the two layers cannot drift.
 - Editor chrome (selection boxes, handles, snap guides, marquee) is drawn by the renderer in a second pass on the same canvas, in screen space.
-- Fonts: loaded as font files into a CanvasKit `TypefaceFontProvider`; theme font names map to files. M1 ships Inter and Space Grotesk in the repo.
+- Fonts: loaded as font files into a CanvasKit `TypefaceFontProvider`; theme font names map to families. The repo bundles the variable versions of Inter (upright + italic) and Space Grotesk (SIL OFL); weights drive the `wght` axis. Unknown families fall back to Inter.
 
 ## Editor (`packages/editor`)
 
@@ -50,7 +50,7 @@ React owns the chrome (slide list, property panel, toolbar). The canvas is **not
 
 ## Files and versioning
 
-- Canonical serialisation: 2-space-indented JSON, keys in schema order, **default values omitted** (shorter files, smaller diffs, fewer tokens for the AI). Reading accepts defaults written explicitly.
+- Canonical serialisation: 2-space-indented JSON, keys in a fixed order (id, type, geometry, style, content, animations), whole numbers without `.0`, **default values omitted** (shorter files, smaller diffs, fewer tokens for the AI). Reading accepts defaults written explicitly.
 - `format: "deck/0.1"` is checked on load; future versions get a migration function in the core.
 - TS types are generated from the schema; the Rust structs are hand-written and a test round-trips every example file through Rust and validates the output against the schema, so the two can't diverge silently.
 
@@ -62,3 +62,5 @@ React owns the chrome (slide list, property panel, toolbar). The canvas is **not
 4. **Rotation is not normalised**, so morphing 0 → 360 spins a full turn, which is what an author typing 360 means.
 5. **Path hit-testing uses the rotated box in M1**; exact path hit-testing later.
 6. Omitted `fill`/`stroke` means none; text defaults to `theme.fg`, `theme.body`, 32 units.
+7. **`duplicateSlide` keeps object ids**, so a duplicated slide morphs from its original. The editor gives *new* objects ids unused anywhere in the deck, so they never morph by accident.
+8. **An extra op, `updateSlide`** (background, notes), because the op list had no way to change those.
