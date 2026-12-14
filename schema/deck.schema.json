@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deck.dev/schema/deck-0.1.json",
+  "title": "Deck",
+  "description": "A presentation document, format deck/0.1. Coordinates are in slide units (1 unit = 1 px at the deck's native size), origin top-left, y down.",
+  "type": "object",
+  "required": ["format", "size", "theme", "slides"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "deck/0.1" },
+    "size": {
+      "type": "object",
+      "required": ["w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "w": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "h": { "type": "integer", "minimum": 1, "maximum": 10000 }
+      }
+    },
+    "theme": { "$ref": "#/$defs/theme" },
+    "slides": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/slide" }
+    }
+  },
+
+  "$defs": {
+    "id": {
+      "description": "Stable identifier. Slide ids are unique in the deck; object ids are unique within a slide (including group children). The same object id on consecutive slides means 'the same object' for morph transitions.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+      "maxLength": 64
+    },
+
+    "hexColor": {
+      "description": "#rrggbb or #rrggbbaa.",
+      "type": "string",
+      "pattern": "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
+    },
+
+    "color": {
+      "description": "A hex colour, or a reference to a theme colour such as 'theme.accent'.",
+      "type": "string",
+      "pattern": "^(#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})|theme\\.[A-Za-z][A-Za-z0-9_-]*)$"
+    },
+
+    "font": {
+      "description": "A font family name ('Inter') or a theme font reference ('theme.heading').",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+
+    "assetRef": {
+      "description": "Relative path inside the deck (e.g. 'assets/photo.jpg') or an absolute http(s) URL.",
+      "type": "string",
+      "minLength": 1
+    },
+
+    "easing": {
+      "type": "string",
+      "enum": [
+        "linear",
+        "easeInQuad", "easeOutQuad", "easeInOutQuad",
+        "easeInCubic", "easeOutCubic", "easeInOutCubic",
+        "easeOutBack"
+      ]
+    },
+
+    "theme": {
+      "type": "object",
+      "required": ["colors", "fonts"],
+      "additionalProperties": false,
+      "properties": {
+        "colors": {
+          "description": "Named colours. 'bg' and 'fg' are required because they are the defaults for slide backgrounds and text.",
+          "type": "object",
+          "required": ["bg", "fg"],
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+          "additionalProperties": { "$ref": "#/$defs/hexColor" }
+        },
+        "fonts": {
+          "description": "Named font families. 'body' is required because it is the default font for text.",
+          "type": "object",
+          "required": ["body"],
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      }
+    },
+
+    "transition": {
+      "description": "How the presenter arrives at this slide from the previous one.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["none", "fade", "morph"] },
+        "duration": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "default": 0.6 },
+        "easing": { "$ref": "#/$defs/easing", "default": "easeInOutCubic" }
+      }
+    },
+
+    "animation": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["fade", "rise", "pop", "draw", "spin"] },
+        "delay": { "description": "Seconds after the slide (or its transition) finishes.", "type": "number", "minimum": 0, "maximum": 60, "default": 0 },
+        "duration": { "type": "number", "exclusiveMinimum": 0, "maximum": 60, "default": 0.5 },
+        "easing": { "$ref": "#/$defs/easing", "default": "easeOutCubic" }
+      }
+    },
+
+    "slide": {
+      "type": "object",
+      "required": ["id", "objects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "background": { "$ref": "#/$defs/color", "default": "theme.bg" },
+        "transition": { "$ref": "#/$defs/transition" },
+        "objects": {
+          "description": "Back-to-front: the first object is drawn first (bottom of the z-order).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/object" }
+        },
+        "notes": { "type": "string", "default": "" }
+      }
+    },
+
+    "object": {
+      "description": "Any slide object. The 'type' field selects which of the definitions below applies.",
+      "type": "object",
+      "required": ["id", "type", "x", "y", "w", "h"],
+      "properties": {
+        "type": { "enum": ["rect", "ellipse", "path", "text", "image", "video", "embed", "group"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "rect" } } },    "then": { "$ref": "#/$defs/rect" } },
+        { "if": { "properties": { "type": { "const": "ellipse" } } }, "then": { "$ref": "#/$defs/ellipse" } },
+        { "if": { "properties": { "type": { "const": "path" } } },    "then": { "$ref": "#/$defs/path" } },
+        { "if": { "properties": { "type": { "const": "text" } } },    "then": { "$ref": "#/$defs/text" } },
+        { "if": { "properties": { "type": { "const": "image" } } },   "then": { "$ref": "#/$defs/image" } },
+        { "if": { "properties": { "type": { "const": "video" } } },   "then": { "$ref": "#/$defs/video" } },
+        { "if": { "properties": { "type": { "const": "embed" } } },   "then": { "$ref": "#/$defs/embed" } },
+        { "if": { "properties": { "type": { "const": "group" } } },   "then": { "$ref": "#/$defs/group" } }
+      ]
+    },
+
+    "objectBase": {
+      "description": "Fields shared by every object. (x, y, w, h) is the unrotated box; rotation is applied about the box centre.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 },
+        "rotation": { "description": "Degrees, clockwise, about the box centre. Not normalised: 360 is a full turn when morphing from 0.", "type": "number", "minimum": -3600, "maximum": 3600, "default": 0 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "locked": { "type": "boolean", "default": false },
+        "hidden": { "type": "boolean", "default": false },
+        "enter": { "$ref": "#/$defs/animation" },
+        "exit": { "$ref": "#/$defs/animation" },
+        "emphasis": { "$ref": "#/$defs/animation" }
+      }
+    },
+
+    "strokeProps": {
+      "type": "object",
+      "properties": {
+        "fill": { "description": "Omitted means no fill.", "$ref": "#/$defs/color" },
+        "stroke": { "description": "Omitted means no stroke.", "$ref": "#/$defs/color" },
+        "strokeWidth": { "description": "Slide units; not scaled with the object.", "type": "number", "minimum": 0, "maximum": 1000, "default": 1 }
+      }
+    },
+
+    "rect": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }, { "$ref": "#/$defs/strokeProps" }],
+      "properties": {
+        "type": { "const": "rect" },
+        "radius": { "description": "Corner radius in slide units; rendered clamped to min(w, h) / 2.", "type": "number", "minimum": 0, "default": 0 }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "ellipse": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }, { "$ref": "#/$defs/strokeProps" }],
+      "properties": { "type": { "const": "ellipse" } },
+      "unevaluatedProperties": false
+    },
+
+    "path": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }, { "$ref": "#/$defs/strokeProps" }],
+      "properties": {
+        "type": { "const": "path" },
+        "d": { "description": "SVG path data in a 0–100 × 0–100 box, stretched to (w, h).", "type": "string", "minLength": 1 }
+      },
+      "required": ["d"],
+      "unevaluatedProperties": false
+    },
+
+    "text": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }],
+      "properties": {
+        "type": { "const": "text" },
+        "verticalAlign": { "enum": ["top", "middle", "bottom"], "default": "top" },
+        "text": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/paragraph" }
+        }
+      },
+      "required": ["text"],
+      "unevaluatedProperties": false
+    },
+
+    "paragraph": {
+      "type": "object",
+      "required": ["runs"],
+      "additionalProperties": false,
+      "properties": {
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/run" } },
+        "align": { "enum": ["left", "center", "right", "justify"], "default": "left" },
+        "bullet": { "enum": ["none", "disc", "number"], "default": "none" },
+        "level": { "description": "Indent level for bullets.", "type": "integer", "minimum": 0, "maximum": 8, "default": 0 },
+        "lineHeight": { "description": "Multiple of font size.", "type": "number", "minimum": 0.5, "maximum": 4, "default": 1.2 },
+        "spaceBefore": { "type": "number", "minimum": 0, "default": 0 },
+        "spaceAfter": { "type": "number", "minimum": 0, "default": 0 }
+      }
+    },
+
+    "run": {
+      "type": "object",
+      "required": ["text"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string" },
+        "font": { "$ref": "#/$defs/font", "default": "theme.body" },
+        "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2000, "default": 32 },
+        "weight": { "type": "integer", "minimum": 100, "maximum": 900, "multipleOf": 100, "default": 400 },
+        "italic": { "type": "boolean", "default": false },
+        "underline": { "type": "boolean", "default": false },
+        "color": { "$ref": "#/$defs/color", "default": "theme.fg" }
+      }
+    },
+
+    "image": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }],
+      "properties": {
+        "type": { "const": "image" },
+        "src": { "$ref": "#/$defs/assetRef" },
+        "crop": {
+          "description": "Visible part of the source image, as fractions (0–1) of its width and height. The cropped region is stretched to (w, h).",
+          "type": "object",
+          "required": ["x", "y", "w", "h"],
+          "additionalProperties": false,
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 },
+            "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+            "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+          }
+        },
+        "radius": { "type": "number", "minimum": 0, "default": 0 }
+      },
+      "required": ["src"],
+      "unevaluatedProperties": false
+    },
+
+    "video": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }],
+      "properties": {
+        "type": { "const": "video" },
+        "src": { "$ref": "#/$defs/assetRef" },
+        "poster": { "$ref": "#/$defs/assetRef" },
+        "autoplay": { "type": "boolean", "default": false },
+        "loop": { "type": "boolean", "default": false },
+        "muted": { "type": "boolean", "default": false }
+      },
+      "required": ["src"],
+      "unevaluatedProperties": false
+    },
+
+    "embed": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }],
+      "properties": {
+        "type": { "const": "embed" },
+        "url": { "type": "string", "pattern": "^https?://" },
+        "fallbackImage": { "$ref": "#/$defs/assetRef" }
+      },
+      "required": ["url"],
+      "unevaluatedProperties": false
+    },
+
+    "group": {
+      "allOf": [{ "$ref": "#/$defs/objectBase" }],
+      "properties": {
+        "type": { "const": "group" },
+        "children": {
+          "description": "Back-to-front. Child coordinates are relative to the group's top-left corner; the group's rotation and opacity apply to all children.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/object" }
+        }
+      },
+      "required": ["children"],
+      "unevaluatedProperties": false
+    }
+  }
+}
