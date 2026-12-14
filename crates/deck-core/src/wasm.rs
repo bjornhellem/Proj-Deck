@@ -159,6 +159,42 @@ impl DeckEngine {
     }
 }
 
+#[wasm_bindgen]
+impl DeckEngine {
+    /// One frame of the morph from slide `from` to slide `to` at linear progress
+    /// `p` (0..1), eased with `to`'s transition easing. Returns MorphFrame JSON.
+    #[wasm_bindgen(js_name = morphFrame)]
+    pub fn morph_frame(&self, from: &str, to: &str, p: f64) -> String {
+        let (Some(a), Some(b)) = (self.inner.slide(from), self.inner.slide(to)) else {
+            return String::new();
+        };
+        let easing = b
+            .transition
+            .as_ref()
+            .and_then(|t| t.easing)
+            .unwrap_or(crate::model::Easing::EaseInOutCubic);
+        to_compact(&crate::morph::morph_frame(self.inner.deck(), a, b, p, easing))
+    }
+
+    /// JSON array of ids on slide `from` that morph into slide `to`.
+    #[wasm_bindgen(js_name = morphPairs)]
+    pub fn morph_pairs(&self, from: &str, to: &str) -> String {
+        match (self.inner.slide(from), self.inner.slide(to)) {
+            (Some(a), Some(b)) => to_compact(&crate::morph::morph_pairs(a, b)),
+            _ => "[]".into(),
+        }
+    }
+}
+
+/// Eased progress for an easing name (e.g. "easeInOutCubic"); NaN for an unknown name.
+#[wasm_bindgen]
+pub fn ease(name: &str, t: f64) -> f64 {
+    match serde_json::from_value::<crate::model::Easing>(serde_json::Value::String(name.into())) {
+        Ok(e) => crate::easing::ease(e, t),
+        Err(_) => f64::NAN,
+    }
+}
+
 /// New [x, y, w, h] for dragging a resize handle. See `geometry::resize_box`.
 #[wasm_bindgen(js_name = resizeBox)]
 #[allow(clippy::too_many_arguments)]

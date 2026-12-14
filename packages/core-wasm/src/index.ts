@@ -1,8 +1,8 @@
 // Typed wrapper around the deck-core WASM module.
 //
 // Call `initCore()` once (or `initCoreSync(bytes)` in Node), then use `DeckDocument`.
-import init, { initSync, DeckEngine, resizeBox as wasmResizeBox, rotatePoint as wasmRotatePoint, angleDeg as wasmAngleDeg } from "../pkg/deck_core.js";
-import type { Deck, Slide } from "./deck-types";
+import init, { initSync, DeckEngine, ease as wasmEase, resizeBox as wasmResizeBox, rotatePoint as wasmRotatePoint, angleDeg as wasmAngleDeg } from "../pkg/deck_core.js";
+import type { Deck, Easing, Slide, SlideObject } from "./deck-types";
 import type { Box, ChangeSet, DeckErrorInfo, Op, SnapResult } from "./ops";
 
 export type * from "./deck-types";
@@ -155,10 +155,36 @@ export class DeckDocument {
     return JSON.parse(this.engine.snap(slide, JSON.stringify(exclude), box.x, box.y, box.w, box.h, maskX, maskY, threshold));
   }
 
+  /**
+   * One frame of the morph from slide `from` to slide `to` at linear progress `p` (0..1),
+   * eased with `to`'s transition easing. Objects that only exist on one side fade;
+   * cross-faded outgoing copies have ids ending in "~from".
+   */
+  morphFrame(from: string, to: string, p: number): MorphFrame | null {
+    const j = this.engine.morphFrame(from, to, p);
+    return j ? JSON.parse(j) : null;
+  }
+
+  /** Ids of objects on `from` that will morph into `to`. */
+  morphPairs(from: string, to: string): string[] {
+    return JSON.parse(this.engine.morphPairs(from, to));
+  }
+
   /** Releases the WASM memory. */
   free(): void {
     this.engine.free();
   }
+}
+
+export interface MorphFrame {
+  /** Interpolated background, #rrggbbaa. */
+  background: string;
+  objects: SlideObject[];
+}
+
+/** Eased progress, computed by the core (the renderer's TS easing is checked against this). */
+export function ease(easing: Easing, t: number): number {
+  return wasmEase(easing, t);
 }
 
 export interface ResizeOptions {
