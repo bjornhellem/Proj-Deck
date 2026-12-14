@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { CanvasKit, Fonts } from "@deck/renderer";
 import { CanvasView } from "./CanvasView";
 import { Inspector } from "./Inspector";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Presenter } from "./Presenter";
 import { SlideList } from "./SlideList";
 import { insertEmbed, insertFiles } from "./media";
@@ -173,9 +174,13 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         </div>
       </header>
       <main className="workspace">
-        <SlideList store={store} ck={ck} fonts={fonts} />
+        <ErrorBoundary name="slide list">
+          <SlideList store={store} ck={ck} fonts={fonts} />
+        </ErrorBoundary>
         <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} onDropFiles={dropMedia} />
-        <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} />
+        <ErrorBoundary name="properties panel">
+          <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} />
+        </ErrorBoundary>
       </main>
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
       {store.error && (

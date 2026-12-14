@@ -129,3 +129,4 @@ button.wide { width: 100%; padding: 7px; }
 .build-list li button { padding: 0 5px; font-size: 10px; }
 .canvas-wrap .preview { position: absolute; inset: 0; z-index: 5; background: #000; cursor: pointer; }
 .morph-note { color: #b897ff; }
+.panel-error { color: #ff9aa8; }

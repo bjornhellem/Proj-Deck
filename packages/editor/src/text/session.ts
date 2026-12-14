@@ -18,7 +18,7 @@ import type { Node as PMNode } from "prosemirror-model";
 import type { SlideObject } from "@deck/core-wasm";
 import { bulletLabels, paragraphIndents, baseSize } from "@deck/renderer";
 import type { EditorStore, View } from "../store";
-import { fromDoc, styleOf, toDoc, type ParaStyle, type RunStyle } from "./convert";
+import { fromDoc, paraStyleOf, styleOf, toDoc, type ParaStyle, type RunStyle } from "./convert";
 import { cssColor, cssFont, schema, setEditingTheme } from "./schema";
 
 type TextObject = Extract<SlideObject, { type: "text" }>;
@@ -100,7 +100,9 @@ export class TextEditSession {
         store.emit(); // the inspector shows the style at the cursor
       },
     });
-    const sel = opts.selectAll ? TextSelection.create(this.view.state.doc, 0, this.view.state.doc.content.size) : TextSelection.atEnd(this.view.state.doc);
+    const doc = this.view.state.doc;
+    // Text selections must start and end inside paragraphs (1 … size-1), not at the doc's edges.
+    const sel = opts.selectAll ? TextSelection.between(doc.resolve(1), doc.resolve(doc.content.size - 1)) : TextSelection.atEnd(doc);
     this.view.dispatch(this.view.state.tr.setSelection(sel));
     this.position(store.view);
     this.view.focus();
@@ -151,9 +153,11 @@ export class TextEditSession {
     return found ?? styleOf($from.marks());
   }
 
+  /** Style of the paragraph where the selection starts. */
   paraStyle(): ParaStyle {
-    const n = this.view.state.selection.$from.parent;
-    return fromDoc(schema.node("doc", null, [n]))[0];
+    const { doc, selection } = this.view.state;
+    const pos = Math.min(Math.max(selection.from, 1), doc.content.size - 1);
+    return paraStyleOf(doc.resolve(pos).parent);
   }
 
   /** Sets run properties on the selection (or for the next typed text). `null`/`false` removes. */
@@ -184,7 +188,7 @@ export class TextEditSession {
     const tr = state.tr;
     state.doc.nodesBetween(from, to, (n, pos) => {
       if (n.type !== schema.nodes.paragraph) return true;
-      const current = fromDoc(schema.node("doc", null, [n]))[0];
+      const current = paraStyleOf(n);
       const p = typeof patch === "function" ? patch(current) : patch;
       tr.setNodeMarkup(pos, null, { ...n.attrs, ...p });
       return false;
