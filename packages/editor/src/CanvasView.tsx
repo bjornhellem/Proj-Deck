@@ -44,6 +44,7 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
     const chrome = new ChromePainter();
     const interaction = new Interaction(store, chromeCanvas);
     interactionRef.current = interaction;
+    store.canvasHost = wrap;
     let overlay: DomOverlay | null = null;
     let overlayAssets: Assets | null = null;
     let surface: Surface | null = null;
@@ -81,7 +82,9 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
       c.scale(size.dpr, size.dpr);
       c.translate(v.ox, v.oy);
       c.scale(v.scale, v.scale);
-      renderer.drawSlide(c, deck, slide, { media: "skip" });
+      // The object being edited is shown by the text editor instead.
+      const editing = store.textSession;
+      renderer.drawSlide(c, deck, slide, { media: "skip", skip: editing ? new Set([editing.id]) : undefined });
       c.restore();
       surface.flush();
 
@@ -98,6 +101,7 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
       g.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
       g.clearRect(0, 0, size.w, size.h);
       chrome.draw(g, store, size);
+      editing?.position(v);
       store.recordFrame("render", performance.now() - t0);
     };
 
@@ -116,6 +120,8 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
     chromeCanvas.addEventListener("pointermove", move);
     chromeCanvas.addEventListener("pointerup", up);
     chromeCanvas.addEventListener("pointercancel", up);
+    const dbl = (e: MouseEvent) => interaction.doubleClick(e);
+    chromeCanvas.addEventListener("dblclick", dbl);
 
     // Wheel: pan; Ctrl/Cmd+wheel (and trackpad pinch): zoom about the pointer.
     const wheel = (e: WheelEvent) => {
@@ -168,6 +174,9 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
       chromeCanvas.removeEventListener("pointermove", move);
       chromeCanvas.removeEventListener("pointerup", up);
       chromeCanvas.removeEventListener("pointercancel", up);
+      chromeCanvas.removeEventListener("dblclick", dbl);
+      store.endTextEdit();
+      store.canvasHost = null;
       chromeCanvas.removeEventListener("wheel", wheel);
       chromeCanvas.removeEventListener("dragover", dragOver);
       chromeCanvas.removeEventListener("drop", drop);

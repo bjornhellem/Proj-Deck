@@ -86,7 +86,7 @@ export class ChromePainter {
         g.globalAlpha = 1;
       }
     }
-    if (sel.length === 1 && !sel[0].locked) {
+    if (sel.length === 1 && !sel[0].locked && !store.textSession) {
       const o = sel[0];
       const hs = handlePositions(o, v);
       // Stem from the top-centre to the rotate handle.

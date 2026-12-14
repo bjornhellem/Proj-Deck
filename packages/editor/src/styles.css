@@ -89,3 +89,22 @@ code { color: var(--muted); font-size: 12px; }
 .presenter { position: fixed; inset: 0; z-index: 100; background: #000; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button.primary:hover:not(:disabled) { background: #4a9bff; }
+
+/* In-place text editing (ProseMirror). Inside, 1 CSS px = 1 slide unit. */
+.text-edit {
+  position: absolute; left: 0; top: 0; z-index: 3; transform-origin: 0 0;
+  display: flex; flex-direction: column; outline: 1.5px dashed rgba(51, 140, 255, 0.9); outline-offset: 2px;
+}
+.text-edit .ProseMirror {
+  outline: none; white-space: pre-wrap; word-wrap: break-word; font-size: 32px; line-height: 1.2;
+  font-kerning: normal; caret-color: currentColor; cursor: text;
+}
+.text-edit .ProseMirror p { margin: 0; position: relative; min-height: 1.2em; }
+.text-edit .ProseMirror p.has-bullet::before {
+  content: attr(data-label); position: absolute; left: var(--bullet-x);
+  color: var(--bullet-color); font-family: var(--bullet-font); font-weight: 400;
+}
+.row.tight { gap: 4px; align-items: center; }
+.row .sep { width: 8px; }
+button.toggle { min-width: 30px; padding: 4px 8px; font-weight: 600; }
+button.toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }

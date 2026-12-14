@@ -281,7 +281,8 @@ export class SlideRenderer {
       });
     };
     const build = (para: Paragraph, runs: Run[], textAlign: TextAlign, w: number) => {
-      const style = new ck.ParagraphStyle({ textAlign, textStyle: { fontFamilies: [FALLBACK_FAMILY], fontSize: 32 } });
+      // The paragraph's default style is its first run's, so an empty line is as tall as its text would be.
+      const style = new ck.ParagraphStyle({ textAlign, textStyle: textStyle(runs[0], para) });
       const b = ck.ParagraphBuilder.MakeFromFontProvider(style, this.fonts.provider);
       for (const run of runs) {
         b.pushStyle(textStyle(run, para));

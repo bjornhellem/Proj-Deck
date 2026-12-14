@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import canvasKitWasm from "canvaskit-wasm/bin/canvaskit.wasm?url";
 import { DeckDocument, initCore, readDeckBytes, referencedAssets } from "@deck/core-wasm";
-import { Assets, loadCanvasKit, loadFonts } from "@deck/renderer";
+import { Assets, bundledFonts, loadCanvasKit, loadFonts } from "@deck/renderer";
 import { App } from "./App";
 import { demoAssetUrls, demoDeck, stressDeck } from "./samples";
 import { EditorStore } from "./store";
@@ -43,6 +43,14 @@ async function main() {
   try {
     const [ck, , deck] = await Promise.all([loadCanvasKit(canvasKitWasm), initCore(), initialDeck()]);
     const fonts = await loadFonts(ck);
+    // The same font files for the DOM text editor, so editing looks like the canvas.
+    await Promise.all(
+      bundledFonts.map((f) => {
+        const face = new FontFace(f.family, `url(${f.url})`, { weight: "100 900", style: /italic/i.test(f.url) ? "italic" : "normal" });
+        document.fonts.add(face);
+        return face.load().catch(() => {});
+      }),
+    );
     const store = new EditorStore(DeckDocument.load(deck.json), deck.name, ck, deck.assets);
     // Handle for debugging and end-to-end tests.
     (window as unknown as { __deck: EditorStore }).__deck = store;

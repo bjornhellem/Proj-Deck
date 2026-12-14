@@ -43,6 +43,8 @@ export class Interaction {
   down(e: PointerEvent): void {
     if (e.button !== 0) return;
     const { store } = this;
+    // A click outside the text being edited ends the edit (and is handled normally).
+    store.endTextEdit();
     const [sx, sy] = this.local(e);
     const [x, y] = toSlide(store.view, sx, sy);
     this.el.setPointerCapture(e.pointerId);
@@ -95,6 +97,15 @@ export class Interaction {
       store.select([g.hit]);
     }
     store.setOverlay({ guides: [] });
+  }
+
+  /** Double-click on a text object edits it in place. */
+  doubleClick(e: MouseEvent): void {
+    const { store } = this;
+    const [sx, sy] = this.local(e as PointerEvent);
+    const [x, y] = toSlide(store.view, sx, sy);
+    const hit = store.doc.hitTest(store.slideId, x, y, 3 / store.view.scale);
+    if (hit && store.object(hit)?.type === "text") store.startTextEdit(hit);
   }
 
   /** Escape: abandon the gesture and revert its edits. */

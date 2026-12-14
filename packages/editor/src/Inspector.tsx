@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Easing, Op, Paragraph, Props as OpProps, Run, SlideObject, Theme } from "@deck/core-wasm";
 import { addAssetFile } from "./media";
+import { textFormat } from "./text/format";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -24,7 +25,11 @@ function Field({ label, value, onCommit, type = "number", step, testId }: { labe
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Enter") {
+            // Don't let the Enter reach the text editor once focus returns to it.
+            e.preventDefault();
+            (e.target as HTMLInputElement).blur();
+          }
           if (e.key === "Escape") setDraft(String(value));
         }}
       />
@@ -105,7 +110,7 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
       )}
       {o.type === "path" && <Field label="Path (0–100 box)" type="text" value={o.d} onCommit={(d) => update({ d })} />}
       {(o.type === "image" || o.type === "video" || o.type === "embed") && <MediaInspector store={store} o={o} />}
-      {o.type === "text" && <TextInspector store={store} id={o.id} text={o.text} theme={theme} />}
+      {o.type === "text" && <TextInspector store={store} id={o.id} theme={theme} />}
       <div className="checks">
         <label>
           <input type="checkbox" checked={!!o.locked} onChange={(e) => update({ locked: e.target.checked || null })} /> Locked
@@ -118,40 +123,48 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
   );
 }
 
-/** M1 text editing: plain text, one style for the whole box (from its first run). */
-function TextInspector({ store, id, text, theme }: { store: EditorStore; id: string; text: Paragraph[]; theme: Theme }) {
-  const first: Run = text[0]?.runs[0] ?? { text: "" };
-  const { text: _, ...style } = first;
-  const align = text[0]?.align;
-  const plain = text.map((p) => p.runs.map((r) => r.text).join("")).join("\n");
-  const set = (lines: string, s: Omit<Run, "text"> = style, a = align) =>
-    store.apply({
-      op: "setText",
-      slide: store.slideId,
-      id,
-      text: lines.split("\n").map((line) => ({ ...(a ? { align: a } : {}), runs: [{ ...s, text: line }] })),
-    } as Op);
-  const [draft, setDraft] = useState(plain);
-  useEffect(() => setDraft(plain), [plain]);
+/**
+ * Text formatting. While editing in place it applies to the selection (or the
+ * next typed text); otherwise to all of the box's text.
+ */
+function TextInspector({ store, id, theme }: { store: EditorStore; id: string; theme: Theme }) {
+  const f = textFormat(store, id);
+  if (!f) return null;
+  const { run, para } = f;
+  const weight = run.weight ?? 400;
+  const toggle = (on: boolean, label: string, title: string, fn: () => void, testId: string) => (
+    <button key={testId} className={`toggle ${on ? "on" : ""}`} title={title} onMouseDown={(e) => e.preventDefault()} onClick={fn} data-testid={testId}>
+      {label}
+    </button>
+  );
   return (
-    <div className="text-props">
-      <label className="field">
-        <span>Text</span>
-        <textarea data-testid="prop-text" value={draft} rows={4} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== plain && set(draft)} />
-      </label>
+    <div className="text-props" data-testid="text-props">
+      <p className="hint">{f.editing ? "Formatting applies to the selected text." : "Double-click the text (or press Enter) to edit it. Formatting here applies to the whole box."}</p>
+      {!f.editing && (
+        <button onClick={() => store.startTextEdit(id)} data-testid="edit-text">
+          Edit text
+        </button>
+      )}
+      <div className="row tight">
+        {toggle(weight >= 600, "B", "Bold (Ctrl/Cmd+B)", () => f.setRun({ weight: weight >= 600 ? null : 700 }), "fmt-bold")}
+        {toggle(!!run.italic, "I", "Italic (Ctrl/Cmd+I)", () => f.setRun({ italic: !run.italic }), "fmt-italic")}
+        {toggle(!!run.underline, "U", "Underline (Ctrl/Cmd+U)", () => f.setRun({ underline: !run.underline }), "fmt-underline")}
+        <span className="sep" />
+        {(["left", "center", "right", "justify"] as const).map((a) =>
+          toggle((para.align ?? "left") === a, { left: "⇤", center: "↔", right: "⇥", justify: "≡" }[a], `Align ${a}`, () => f.setPara({ align: a === "left" ? null : a }), `fmt-align-${a}`),
+        )}
+      </div>
+      <div className="row tight">
+        {toggle(para.bullet === "disc", "•", "Bullets (Ctrl/Cmd+Shift+8)", () => f.setPara({ bullet: para.bullet === "disc" ? null : "disc" }), "fmt-bullets")}
+        {toggle(para.bullet === "number", "1.", "Numbering (Ctrl/Cmd+Shift+7)", () => f.setPara({ bullet: para.bullet === "number" ? null : "number" }), "fmt-numbers")}
+        <span className="sep" />
+        {toggle(false, "⇠", "Decrease indent (Shift+Tab)", () => f.setPara((p) => ({ level: Math.max(0, (p.level ?? 0) - 1) })), "fmt-outdent")}
+        {toggle(false, "⇢", "Increase indent (Tab)", () => f.setPara((p) => ({ level: Math.min(8, (p.level ?? 0) + 1) })), "fmt-indent")}
+      </div>
       <div className="grid2">
-        <Field label="Size" value={first.size ?? 32} onCommit={(v) => set(plain, { ...style, size: Number(v) })} />
-        <label className="field">
-          <span>Weight</span>
-          <select value={first.weight ?? 400} onChange={(e) => set(plain, { ...style, weight: Number(e.target.value) })}>
-            {WEIGHTS.map((w) => (
-              <option key={w}>{w}</option>
-            ))}
-          </select>
-        </label>
         <label className="field">
           <span>Font</span>
-          <select value={first.font ?? "theme.body"} onChange={(e) => set(plain, { ...style, font: e.target.value })}>
+          <select value={run.font ?? "theme.body"} onChange={(e) => f.setRun({ font: e.target.value === "theme.body" ? null : e.target.value })} data-testid="fmt-font">
             {Object.keys(theme.fonts).map((k) => (
               <option key={k} value={`theme.${k}`}>
                 {k} ({theme.fonts[k]})
@@ -159,16 +172,18 @@ function TextInspector({ store, id, text, theme }: { store: EditorStore; id: str
             ))}
           </select>
         </label>
+        <Field label="Size" value={run.size ?? 32} onCommit={(v) => Number(v) > 0 && f.setRun({ size: Number(v) })} testId="fmt-size" />
         <label className="field">
-          <span>Align</span>
-          <select value={align ?? "left"} onChange={(e) => set(plain, style, e.target.value as Paragraph["align"])}>
-            {["left", "center", "right", "justify"].map((a) => (
-              <option key={a}>{a}</option>
+          <span>Weight</span>
+          <select value={weight} onChange={(e) => f.setRun({ weight: Number(e.target.value) })} data-testid="fmt-weight">
+            {WEIGHTS.map((w) => (
+              <option key={w}>{w}</option>
             ))}
           </select>
         </label>
+        <Field label="Line height" value={para.lineHeight ?? 1.2} step={0.05} onCommit={(v) => f.setPara({ lineHeight: Number(v) === 1.2 ? null : Number(v) })} />
       </div>
-      <ColorField label="Colour" value={first.color} theme={theme} allowNone={false} onChange={(c) => set(plain, { ...style, color: c ?? undefined })} />
+      <ColorField label="Colour" value={run.color ?? "theme.fg"} theme={theme} allowNone={false} onChange={(c) => f.setRun({ color: c === "theme.fg" ? null : c })} />
     </div>
   );
 }

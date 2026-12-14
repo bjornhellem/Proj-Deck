@@ -61,6 +61,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       if (mod && k === "d") return handled(), cmd.duplicateSelection(store);
       if (mod && k === "g") return handled(), e.shiftKey ? cmd.ungroup(store) : cmd.group(store);
       if (k === "delete" || k === "backspace") return handled(), cmd.deleteSelection(store);
+      if (k === "enter" && !mod && store.selectedObjects.length === 1 && store.selectedObjects[0].type === "text") return handled(), store.startTextEdit(store.selection[0]);
       if (k === "]") return handled(), cmd.reorder(store, mod ? Infinity : 1);
       if (k === "[") return handled(), cmd.reorder(store, mod ? -Infinity : -1);
       const step = e.shiftKey ? 10 : 1;

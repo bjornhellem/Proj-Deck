@@ -20,7 +20,11 @@ export function addShape(store: EditorStore, kind: ShapeKind): void {
         : kind === "star"
           ? { ...common, type: "path", d: STAR, fill: "theme.accent" }
           : { ...common, type: "text", text: [{ runs: [{ text: "Text", size: 64 }] }] };
-  if (store.apply({ op: "addObject", slide: store.slideId, object })) store.select([id]);
+  if (store.apply({ op: "addObject", slide: store.slideId, object })) {
+    store.select([id]);
+    // New text boxes open for typing, with the placeholder selected.
+    if (kind === "text") store.startTextEdit(id, { selectAll: true });
+  }
 }
 
 export function deleteSelection(store: EditorStore): void {

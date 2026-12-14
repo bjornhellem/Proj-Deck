@@ -6,6 +6,7 @@
 // Keeping React out of the per-frame path is what keeps drags at 60 fps.
 import { DeckDocument, DeckError, type ChangeSet, type Guide, type Op, type Slide, type SlideObject } from "@deck/core-wasm";
 import { Assets, ImageStore, type CanvasKit } from "@deck/renderer";
+import { TextEditSession } from "./text/session";
 
 export interface View {
   /** CSS px per slide unit. */
@@ -38,6 +39,10 @@ export class EditorStore {
   images: ImageStore;
   /** True while the presenter is open (the editor ignores keys). */
   presenting = false;
+  /** The open rich-text editing session, if any. */
+  textSession: TextEditSession | null = null;
+  /** Element the canvas lives in (the text editor is placed inside it). */
+  canvasHost: HTMLElement | null = null;
   /** Slides whose thumbnails are stale. */
   staleThumbs = new Set<string>();
   /** Recent per-frame work times in ms, for the perf check. */
@@ -133,12 +138,36 @@ export class EditorStore {
     this.afterChange(this.doc.cancel(), true);
   }
 
+  /** Starts editing a text object in place. */
+  startTextEdit(id: string, opts: { selectAll?: boolean } = {}): void {
+    if (this.textSession?.id === id) return;
+    this.endTextEdit();
+    const o = this.object(id);
+    if (!o || o.type !== "text" || o.locked || !this.canvasHost) return;
+    this.selection = [id];
+    this.textSession = new TextEditSession(this, this.canvasHost, id, opts);
+    this.invalidate();
+    this.emit();
+  }
+
+  /** Ends text editing (one undo step for the whole session). */
+  endTextEdit(): void {
+    const s = this.textSession;
+    if (!s) return;
+    this.textSession = null;
+    s.end();
+    this.invalidate();
+    this.emit();
+  }
+
   undo(): void {
+    this.endTextEdit();
     const cs = this.doc.undo();
     if (cs) this.afterChange(cs, true);
   }
 
   redo(): void {
+    this.endTextEdit();
     const cs = this.doc.redo();
     if (cs) this.afterChange(cs, true);
   }
@@ -161,6 +190,7 @@ export class EditorStore {
 
   /** Replaces the whole document (open file). */
   load(doc: DeckDocument, fileName: string, handle: FileSystemFileHandle | null = null, assets: Assets = new Assets()): void {
+    this.endTextEdit();
     this.doc.free();
     this.doc = doc;
     this.assets.dispose();
@@ -190,6 +220,7 @@ export class EditorStore {
   // ----- selection & navigation
 
   select(ids: string[]): void {
+    if (this.textSession && !(ids.length === 1 && ids[0] === this.textSession.id)) this.endTextEdit();
     this.selection = ids;
     this.invalidate();
     this.emit();
@@ -197,6 +228,7 @@ export class EditorStore {
 
   setSlide(id: string): void {
     if (id === this.slideId) return;
+    this.endTextEdit();
     this.slideId = id;
     this.selection = [];
     this.invalidate();
