@@ -5,7 +5,7 @@ import { DeckDocument, DeckError, initCoreSync, resizeBox } from "../src/index";
 import { makeValidator } from "../../../scripts/schema.mjs";
 
 const root = new URL("../../../", import.meta.url);
-const demoJson = readFileSync(new URL("schema/examples/demo.deck.json", root), "utf8");
+const demoJson = readFileSync(new URL("schema/examples/basic.deck.json", root), "utf8");
 
 beforeAll(() => {
   initCoreSync(readFileSync(new URL("packages/core-wasm/pkg/deck_core_bg.wasm", root)));

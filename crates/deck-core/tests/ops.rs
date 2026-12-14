@@ -2,7 +2,7 @@ use deck_core::geometry::{aabb, corners};
 use deck_core::*;
 use serde_json::json;
 
-const DEMO: &str = include_str!("../../../schema/examples/demo.deck.json");
+const DEMO: &str = include_str!("../../../schema/examples/basic.deck.json");
 
 fn demo() -> Engine {
     Engine::load(DEMO).expect("demo loads")

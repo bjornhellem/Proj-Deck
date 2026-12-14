@@ -41,13 +41,13 @@ Failure returns a structured error and changes nothing:
 ### addSlide
 Inserts a slide at `index` (default: at the end).
 ```json
-{ "op": "addSlide", "index": 1, "slide": { "id": "s4", "objects": [] } }
+{ "op": "addSlide", "index": 1, "slide": { "id": "s9", "objects": [] } }
 ```
 Inverse: `deleteSlide`.
 
 ### deleteSlide
 ```json
-{ "op": "deleteSlide", "id": "s4" }
+{ "op": "deleteSlide", "id": "s9" }
 ```
 Fails with `invalidOp` on the only slide. Inverse: `addSlide` with the slide and its index.
 

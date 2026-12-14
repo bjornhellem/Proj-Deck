@@ -1,8 +1,8 @@
 // The .deck package: a zip with deck.json at the root plus an assets/ folder.
 import type { Deck, SlideObject } from "./deck-types";
-import { isZip, readZip, writeZip } from "./zip";
+import { isZip, readZip, writeZip } from "./zip.ts";
 
-export { isZip } from "./zip";
+export { isZip } from "./zip.ts";
 
 /** Asset bytes keyed by their path in the deck (e.g. "assets/photo.jpg"). */
 export type AssetMap = Map<string, Uint8Array>;

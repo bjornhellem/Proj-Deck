@@ -1,0 +1,55 @@
+{
+  "format": "deck/0.1",
+  "size": { "w": 1600, "h": 900 },
+  "theme": {
+    "colors": { "bg": "#06222e", "fg": "#dff1f7", "accent": "#ff2e7e", "muted": "#3b6b7a", "sun": "#ffc23d" },
+    "fonts": { "heading": "Space Grotesk", "body": "Inter" }
+  },
+  "slides": [
+    {
+      "id": "s1",
+      "background": "theme.bg",
+      "transition": { "type": "fade", "duration": 0.5 },
+      "objects": [
+        { "id": "orb", "type": "ellipse", "x": 1000, "y": 150, "w": 600, "h": 600, "fill": "theme.accent",
+          "enter": { "type": "pop", "delay": 0, "duration": 0.6 } },
+        { "id": "card", "type": "rect", "x": 120, "y": 600, "w": 320, "h": 120, "radius": 24, "fill": "theme.muted" },
+        { "id": "star", "type": "path", "x": 1380, "y": 80, "w": 120, "h": 120, "fill": "theme.sun",
+          "d": "M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z" },
+        { "id": "title", "type": "text", "x": 120, "y": 280, "w": 860, "h": 240,
+          "text": [{ "runs": [{ "text": "Slides as data", "size": 104, "weight": 600, "font": "theme.heading" }] }] }
+      ],
+      "notes": "Opening slide. The orb, card and star morph into slide 2."
+    },
+    {
+      "id": "s2",
+      "transition": { "type": "morph", "duration": 0.9, "easing": "easeInOutCubic" },
+      "objects": [
+        { "id": "orb", "type": "ellipse", "x": -200, "y": 500, "w": 700, "h": 700, "opacity": 0.6, "fill": "theme.muted" },
+        { "id": "card", "type": "rect", "x": 640, "y": 160, "w": 840, "h": 580, "radius": 48, "rotation": -4, "fill": "theme.accent" },
+        { "id": "star", "type": "path", "x": 140, "y": 140, "w": 200, "h": 200, "rotation": 72, "fill": "theme.sun",
+          "d": "M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z" },
+        { "id": "point", "type": "text", "x": 720, "y": 320, "w": 680, "h": 260,
+          "text": [
+            { "runs": [{ "text": "Every edit is an operation.", "size": 56, "weight": 600, "font": "theme.heading", "color": "#ffffff" }] },
+            { "runs": [{ "text": "Readable, diffable, undoable.", "size": 36, "color": "#ffffff" }] }
+          ],
+          "enter": { "type": "rise", "delay": 0.2, "duration": 0.5 } }
+      ],
+      "notes": "Title is gone (fades out), 'point' is new (fades in)."
+    },
+    {
+      "id": "s3",
+      "transition": { "type": "morph", "duration": 0.9, "easing": "easeInOutCubic" },
+      "objects": [
+        { "id": "orb", "type": "ellipse", "x": 650, "y": 200, "w": 300, "h": 300, "fill": "theme.sun" },
+        { "id": "card", "type": "rect", "x": 300, "y": 560, "w": 1000, "h": 160, "radius": 80, "fill": "theme.muted" },
+        { "id": "star", "type": "path", "x": 1280, "y": 120, "w": 160, "h": 160, "rotation": 144, "fill": "theme.accent",
+          "d": "M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z" },
+        { "id": "end", "type": "text", "x": 300, "y": 590, "w": 1000, "h": 100,
+          "text": [{ "align": "center", "runs": [{ "text": "Built for people and agents.", "size": 56, "weight": 600, "font": "theme.heading" }] }] }
+      ],
+      "notes": ""
+    }
+  ]
+}

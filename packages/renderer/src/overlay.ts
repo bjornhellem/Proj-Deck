@@ -60,18 +60,26 @@ function collect(objects: SlideObject[], fx: Map<string, Fx> | undefined, out: P
   }
 }
 
-/** Result of checking whether a page allows being framed. */
-export type EmbedCheck = "allowed" | "refused" | "unknown";
+/** Result of checking whether a page can be shown in a frame. */
+export type EmbedCheck = "allowed" | "refused" | "unreachable" | "unknown";
 
 /**
- * Best-effort check whether `url` refuses to be framed. Browsers don't tell the
- * embedding page when a frame is blocked, so we look at the response headers
- * when CORS lets us read them (X-Frame-Options, CSP frame-ancestors).
- * "unknown" when they can't be read; the caller then relies on a load timeout.
+ * Best-effort check whether `url` can be framed. Browsers don't tell the
+ * embedding page when a frame is blocked (the iframe still fires "load" with
+ * an error page inside), so:
+ * 1. A no-cors request fails only on network errors → "unreachable".
+ * 2. A CORS request, when the server allows it, exposes X-Frame-Options and
+ *    CSP frame-ancestors → "refused" or "allowed".
+ * Otherwise "unknown": the caller relies on a load timeout.
  */
 export async function checkEmbeddable(url: string, signal?: AbortSignal): Promise<EmbedCheck> {
   try {
-    const r = await fetch(url, { method: "GET", mode: "cors", credentials: "omit", signal });
+    await fetch(url, { mode: "no-cors", credentials: "omit", signal });
+  } catch {
+    return signal?.aborted ? "unknown" : "unreachable";
+  }
+  try {
+    const r = await fetch(url, { mode: "cors", credentials: "omit", signal });
     const xfo = r.headers.get("x-frame-options")?.toLowerCase();
     if (xfo && (xfo.includes("deny") || xfo.includes("sameorigin"))) return "refused";
     const csp = r.headers.get("content-security-policy")?.toLowerCase() ?? "";
@@ -79,7 +87,7 @@ export async function checkEmbeddable(url: string, signal?: AbortSignal): Promis
     if (fa && fa !== "*" && !fa.split(/\s+/).includes("*")) return "refused";
     return r.ok ? "allowed" : "unknown";
   } catch {
-    return "unknown";
+    return "unknown"; // CORS not allowed: can't tell
   }
 }
 
@@ -231,7 +239,7 @@ export class DomOverlay {
       if (box.dataset.state !== "fallback") box.dataset.state = "loaded";
     });
     // Refused pages often still fire "load", so check the headers too.
-    void checkEmbeddable(o.url).then((c) => c === "refused" && showFallback("refused"));
+    void checkEmbeddable(o.url).then((c) => (c === "refused" || c === "unreachable") && showFallback(c));
     setTimeout(() => !loaded && showFallback("timeout"), this.opts.embedTimeout ?? 10_000);
     frame.src = o.url;
 

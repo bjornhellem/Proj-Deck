@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deck player</title>
+    <style>
+      body { margin: 0; background: #111; color: #ddd; font: 15px/1.5 system-ui, sans-serif; }
+      main { max-width: 960px; margin: 40px auto; padding: 0 20px; }
+      deck-player { border-radius: 10px; overflow: hidden; }
+      code { color: #9cf; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Deck player</h1>
+      <p>Click or use the arrow keys (after clicking into the player) to advance. Load another deck with <code>?src=talk.deck</code>.</p>
+      <deck-player id="player"></deck-player>
+      <p>Embed it in your page:</p>
+      <pre><code>&lt;script type="module" src="deck-player.js"&gt;&lt;/script&gt;
+&lt;deck-player src="talk.deck"&gt;&lt;/deck-player&gt;</code></pre>
+    </main>
+    <script type="module">
+      import "./deck-player.js";
+      const src = new URLSearchParams(location.search).get("src") || "demo.deck";
+      document.getElementById("player").setAttribute("src", src);
+    </script>
+  </body>
+</html>

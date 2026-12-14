@@ -3,7 +3,7 @@
 use deck_core::{Engine, Op};
 
 const OPS_MD: &str = include_str!("../../../docs/OPERATIONS.md");
-const DEMO: &str = include_str!("../../../schema/examples/demo.deck.json");
+const DEMO: &str = include_str!("../../../schema/examples/basic.deck.json");
 
 fn json_blocks(md: &str) -> Vec<String> {
     md.split("```json")

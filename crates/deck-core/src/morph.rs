@@ -226,7 +226,7 @@ mod tests {
     use super::*;
     use crate::Engine;
 
-    const DEMO: &str = include_str!("../../../schema/examples/demo.deck.json");
+    const DEMO: &str = include_str!("../../../schema/examples/basic.deck.json");
 
     fn frame(p: f64) -> MorphFrame {
         let e = Engine::load(DEMO).unwrap();

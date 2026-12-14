@@ -5,3 +5,4 @@ packages/core-wasm/pkg/
 test-results/
 playwright-report/
 .DS_Store
+packages/player/public/demo.deck
