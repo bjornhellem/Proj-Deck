@@ -1,24 +1,41 @@
 import { createRoot } from "react-dom/client";
 import canvasKitWasm from "canvaskit-wasm/bin/canvaskit.wasm?url";
-import { DeckDocument, initCore } from "@deck/core-wasm";
-import { loadCanvasKit, loadFonts } from "@deck/renderer";
+import { DeckDocument, initCore, readDeckBytes, referencedAssets } from "@deck/core-wasm";
+import { Assets, loadCanvasKit, loadFonts } from "@deck/renderer";
 import { App } from "./App";
-import { demoDeck, stressDeck } from "./samples";
+import { demoAssetUrls, demoDeck, stressDeck } from "./samples";
 import { EditorStore } from "./store";
 import "./styles.css";
 
-/** Which deck to start with: ?deck=<url>, ?stress=<n>, or the bundled demo. */
-async function initialDeck(): Promise<{ text: string; name: string }> {
+interface Initial {
+  json: string;
+  name: string;
+  assets: Assets;
+}
+
+/** Which deck to start with: ?deck=<url of .deck or deck.json>, ?stress=<n>, or the bundled demo. */
+async function initialDeck(): Promise<Initial> {
   const q = new URLSearchParams(location.search);
   const url = q.get("deck");
   if (url) {
-    const r = await fetch(url);
+    const abs = new URL(url, location.href).href;
+    const r = await fetch(abs);
     if (!r.ok) throw new Error(`couldn't load ${url}: ${r.status}`);
-    return { text: await r.text(), name: url.split("/").pop() || "deck.json" };
+    const pkg = await readDeckBytes(new Uint8Array(await r.arrayBuffer()));
+    return { json: pkg.json, name: abs.split("/").pop() || "deck.json", assets: new Assets(pkg.assets, abs) };
   }
   const n = Number(q.get("stress"));
-  if (n > 0) return { text: stressDeck(n), name: `stress-${n}.deck.json` };
-  return { text: demoDeck, name: "demo.deck.json" };
+  if (n > 0) return { json: stressDeck(n), name: `stress-${n}.deck.json`, assets: new Assets() };
+  // The demo's assets are bundled; load them into memory so saving makes a complete .deck.
+  const files = new Map<string, Uint8Array>();
+  const paths = referencedAssets(JSON.parse(demoDeck));
+  await Promise.all(
+    paths.map(async (p) => {
+      const u = demoAssetUrls[p];
+      if (u) files.set(p, new Uint8Array(await (await fetch(u)).arrayBuffer()));
+    }),
+  );
+  return { json: demoDeck, name: "demo.deck", assets: new Assets(files) };
 }
 
 async function main() {
@@ -26,7 +43,7 @@ async function main() {
   try {
     const [ck, , deck] = await Promise.all([loadCanvasKit(canvasKitWasm), initCore(), initialDeck()]);
     const fonts = await loadFonts(ck);
-    const store = new EditorStore(DeckDocument.load(deck.text), deck.name);
+    const store = new EditorStore(DeckDocument.load(deck.json), deck.name, ck, deck.assets);
     // Handle for debugging and end-to-end tests.
     (window as unknown as { __deck: EditorStore }).__deck = store;
     root.render(<App store={store} ck={ck} fonts={fonts} />);

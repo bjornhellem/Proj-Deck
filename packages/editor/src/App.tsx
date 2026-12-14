@@ -1,8 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { CanvasKit, Fonts } from "@deck/renderer";
 import { CanvasView } from "./CanvasView";
 import { Inspector } from "./Inspector";
+import { Presenter } from "./Presenter";
 import { SlideList } from "./SlideList";
+import { insertEmbed, insertFiles } from "./media";
 import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import * as cmd from "./commands";
@@ -15,6 +17,23 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   useSyncExternalStore(store.subscribe, store.getVersion);
   const interaction = useRef<Interaction | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const [presenting, setPresenting] = useState(false);
+  const present = useCallback(() => {
+    store.presenting = true;
+    setPresenting(true);
+  }, [store]);
+  const stopPresenting = useCallback(() => {
+    store.presenting = false;
+    setPresenting(false);
+    store.invalidate();
+    store.emit();
+  }, [store]);
+  const dropMedia = useCallback((files: File[], at: [number, number]) => void insertFiles(store, files, at), [store]);
+  const addEmbed = () => {
+    const url = window.prompt("Web page to embed (https://…)", "https://");
+    if (url) insertEmbed(store, url);
+  };
 
   const open = async () => {
     if (!(await openWithPicker(store))) fileInput.current?.click();
@@ -22,6 +41,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (store.presenting) return; // the presenter handles keys
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable]")) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -37,6 +57,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       if (mod && k === "s") return handled(), void save(store, e.shiftKey);
       if (mod && k === "o") return handled(), void open();
       if (mod && k === "a") return handled(), cmd.selectAll(store);
+      if (k === "f5" || (mod && k === "enter")) return handled(), present();
       if (mod && k === "d") return handled(), cmd.duplicateSelection(store);
       if (mod && k === "g") return handled(), e.shiftKey ? cmd.ungroup(store) : cmd.group(store);
       if (k === "delete" || k === "backspace") return handled(), cmd.deleteSelection(store);
@@ -60,10 +81,10 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
     const over = (e: DragEvent) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
     const dropFile = (e: DragEvent) => {
       const f = e.dataTransfer?.files[0];
-      if (f) {
-        e.preventDefault();
-        void openFile(store, f);
-      }
+      if (!f) return;
+      e.preventDefault();
+      if (/^(image|video)\//.test(f.type)) void insertFiles(store, [...e.dataTransfer!.files]);
+      else void openFile(store, f);
     };
     window.addEventListener("dragover", over);
     window.addEventListener("drop", dropFile);
@@ -73,7 +94,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", dropFile);
     };
-  }, [store]);
+  }, [store, present]);
 
   const sel = store.selectedObjects;
   return (
@@ -89,7 +110,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <input
             ref={fileInput}
             type="file"
-            accept=".json,application/json"
+            accept=".json,.deck,application/json,application/zip"
             hidden
             data-testid="open-input"
             onChange={(e) => {
@@ -108,6 +129,21 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => cmd.addShape(store, "ellipse")} data-testid="add-ellipse">Ellipse</button>
           <button onClick={() => cmd.addShape(store, "star")} data-testid="add-star">Star</button>
           <button onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
+          <button onClick={() => mediaInput.current?.click()} title="Insert an image or video (or drop files on the canvas)" data-testid="add-media">Media…</button>
+          <button onClick={addEmbed} title="Embed a live web page" data-testid="add-embed">Web…</button>
+          <input
+            ref={mediaInput}
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            hidden
+            data-testid="media-input"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              void insertFiles(store, files);
+            }}
+          />
         </div>
         <div className="group">
           <button onClick={() => cmd.reorder(store, 1)} disabled={!sel.length} title="Bring forward (])">Forward</button>
@@ -117,15 +153,17 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => cmd.deleteSelection(store)} disabled={!sel.length} title="Delete (Del)">Delete</button>
         </div>
         <div className="group right">
+          <button className="primary" onClick={present} title={`Present from this slide (F5 or ${MOD}Enter)`} data-testid="present">Present</button>
           <button onClick={() => store.setView(store.view, true)} title="Zoom to fit">Fit</button>
           <span className="zoom">{Math.round(store.view.scale * 100)}%</span>
         </div>
       </header>
       <main className="workspace">
         <SlideList store={store} ck={ck} fonts={fonts} />
-        <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} />
+        <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} onDropFiles={dropMedia} />
         <Inspector store={store} />
       </main>
+      {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
       {store.error && (
         <div className="toast" role="alert" data-testid="error">
           {store.error}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Easing, Op, Paragraph, Props as OpProps, Run, SlideObject, Theme } from "@deck/core-wasm";
+import { addAssetFile } from "./media";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -103,6 +104,7 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
         </>
       )}
       {o.type === "path" && <Field label="Path (0–100 box)" type="text" value={o.d} onCommit={(d) => update({ d })} />}
+      {(o.type === "image" || o.type === "video" || o.type === "embed") && <MediaInspector store={store} o={o} />}
       {o.type === "text" && <TextInspector store={store} id={o.id} text={o.text} theme={theme} />}
       <div className="checks">
         <label>
@@ -211,5 +213,83 @@ function SlideInspector({ store, theme }: { store: EditorStore; theme: Theme }) 
       </label>
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>
+  );
+}
+
+/** Picks a file and stores it as a deck asset. */
+function AssetButton({ label, accept, onAsset, store }: { label: string; accept: string; onAsset: (path: string) => void; store: EditorStore }) {
+  return (
+    <label className="asset-button">
+      {label}
+      <input
+        type="file"
+        accept={accept}
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) onAsset(await addAssetFile(store, f));
+        }}
+      />
+    </label>
+  );
+}
+
+function MediaInspector({ store, o }: { store: EditorStore; o: Extract<SlideObject, { type: "image" | "video" | "embed" }> }) {
+  const update = (props: OpProps) => store.apply({ op: "updateObject", slide: store.slideId, id: o.id, props });
+  if (o.type === "image") {
+    const crop = o.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    const setCrop = (k: "x" | "y" | "w" | "h") => (v: string) => update({ crop: { ...crop, [k]: Number(v) } });
+    const img = store.images.get(o.src);
+    // Make the box match the cropped image's aspect, keeping its width.
+    const fit = () => img && update({ h: Math.round((o.w * crop.h * img.height()) / (crop.w * img.width())) });
+    return (
+      <div className="media-props">
+        <Field label="Source" type="text" value={o.src} onCommit={(src) => update({ src })} />
+        <AssetButton store={store} label="Replace image…" accept="image/*" onAsset={(src) => update({ src })} />
+        <div className="field">
+          <span>Crop (fractions of the image)</span>
+        </div>
+        <div className="grid2">
+          <Field label="Left" value={crop.x} step={0.01} onCommit={setCrop("x")} testId="crop-x" />
+          <Field label="Top" value={crop.y} step={0.01} onCommit={setCrop("y")} testId="crop-y" />
+          <Field label="Width" value={crop.w} step={0.01} onCommit={setCrop("w")} testId="crop-w" />
+          <Field label="Height" value={crop.h} step={0.01} onCommit={setCrop("h")} testId="crop-h" />
+        </div>
+        <div className="row">
+          <button onClick={() => update({ crop: null })} disabled={!o.crop}>Reset crop</button>
+          <button onClick={fit} disabled={!img} title="Set the height to match the image's aspect ratio">Fit box to image</button>
+        </div>
+        <Field label="Corner radius" value={o.radius ?? 0} onCommit={(v) => update({ radius: Number(v) || null })} />
+      </div>
+    );
+  }
+  if (o.type === "video") {
+    const flag = (k: "autoplay" | "loop" | "muted") => (
+      <label>
+        <input type="checkbox" checked={!!o[k]} onChange={(e) => update({ [k]: e.target.checked || null })} /> {k}
+      </label>
+    );
+    return (
+      <div className="media-props">
+        <Field label="Source" type="text" value={o.src} onCommit={(src) => update({ src })} />
+        <Field label="Poster" type="text" value={o.poster ?? ""} onCommit={(p) => update({ poster: p || null })} />
+        <AssetButton store={store} label="Choose poster…" accept="image/*" onAsset={(poster) => update({ poster })} />
+        <div className="checks">
+          {flag("autoplay")}
+          {flag("loop")}
+          {flag("muted")}
+        </div>
+        <p className="hint">Videos play in the presenter. Browsers only autoplay muted videos without a click.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="media-props">
+      <Field label="URL" type="text" value={o.url} onCommit={(url) => update({ url })} testId="prop-url" />
+      <Field label="Fallback image" type="text" value={o.fallbackImage ?? ""} onCommit={(f) => update({ fallbackImage: f || null })} />
+      <AssetButton store={store} label="Choose fallback image…" accept="image/*" onAsset={(fallbackImage) => update({ fallbackImage })} />
+      <p className="hint">Live in the presenter. Pages that refuse to be framed, or can't be reached, show the fallback image and a link.</p>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Surface } from "canvaskit-wasm";
-import { SlideRenderer, type CanvasKit, type Fonts } from "@deck/renderer";
+import { SlideRenderer, type CanvasKit, type Fonts, type ImageStore } from "@deck/renderer";
 import { addSlide, deleteSlide, duplicateSlide } from "./commands";
 import type { EditorStore } from "./store";
 
@@ -14,8 +14,9 @@ class Thumbnailer {
   constructor(
     private ck: CanvasKit,
     fonts: Fonts,
+    images: ImageStore,
   ) {
-    this.renderer = new SlideRenderer(ck, fonts);
+    this.renderer = new SlideRenderer(ck, fonts, images);
   }
 
   render(store: EditorStore, slideId: string, target: HTMLCanvasElement) {
@@ -34,7 +35,8 @@ class Thumbnailer {
     const c = s.getCanvas();
     c.save();
     c.scale(w / deck.size.w, h / deck.size.h);
-    this.renderer.drawSlide(c, deck, slide);
+    // No DOM here: show video posters and embed fallback images instead.
+    this.renderer.drawSlide(c, deck, slide, { media: "poster" });
     c.restore();
     s.flush();
     const img = s.makeImageSnapshot();
@@ -66,9 +68,9 @@ export function SlideList({ store, ck, fonts }: Props) {
   const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    thumbs.current = new Thumbnailer(ck, fonts);
+    thumbs.current = new Thumbnailer(ck, fonts, store.images);
     return () => thumbs.current?.dispose();
-  }, [ck, fonts]);
+  }, [ck, fonts, store]);
 
   // Redraw stale thumbnails shortly after edits settle (not during drags).
   useEffect(() => {

@@ -3,6 +3,13 @@ import demo from "../../../schema/examples/demo.deck.json?raw";
 
 export const demoDeck = demo;
 
+/** URLs of the demo's asset files, by deck path ("assets/aurora.jpg"). */
+export const demoAssetUrls: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob("../../../schema/examples/assets/*", { query: "?url", import: "default", eager: true }) as Record<string, string>).map(
+    ([k, v]) => [k.replace(/^.*\/schema\/examples\//, ""), v],
+  ),
+);
+
 /** A one-slide deck with `n` mixed shapes, for performance testing (`?stress=200`). */
 export function stressDeck(n: number): string {
   const objects: SlideObject[] = [];

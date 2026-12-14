@@ -5,6 +5,7 @@
 // - `subscribe`/`version`: React panels re-render (fires on commits, selection and slide changes).
 // Keeping React out of the per-frame path is what keeps drags at 60 fps.
 import { DeckDocument, DeckError, type ChangeSet, type Guide, type Op, type Slide, type SlideObject } from "@deck/core-wasm";
+import { Assets, ImageStore, type CanvasKit } from "@deck/renderer";
 
 export interface View {
   /** CSS px per slide unit. */
@@ -31,6 +32,12 @@ export class EditorStore {
   fileHandle: FileSystemFileHandle | null = null;
   savedRev = 0;
   error: string | null = null;
+  /** Asset files (from a .deck, or inserted) and where to find the rest. */
+  assets: Assets;
+  /** Decoded images, shared by the canvas and thumbnails. */
+  images: ImageStore;
+  /** True while the presenter is open (the editor ignores keys). */
+  presenting = false;
   /** Slides whose thumbnails are stale. */
   staleThumbs = new Set<string>();
   /** Recent per-frame work times in ms, for the perf check. */
@@ -41,8 +48,15 @@ export class EditorStore {
   private invalidators = new Set<() => void>();
   private errorTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(doc: DeckDocument, fileName = "deck.json") {
+  constructor(doc: DeckDocument, fileName: string, ck: CanvasKit, assets: Assets = new Assets()) {
     this.doc = doc;
+    this.assets = assets;
+    this.images = new ImageStore(ck, assets, () => {
+      // A newly decoded image changes how slides look.
+      this.markAllThumbs();
+      this.invalidate();
+      this.emit();
+    });
     this.slideId = doc.deck().slides[0].id;
     this.fileName = fileName;
     this.markAllThumbs();
@@ -146,9 +160,13 @@ export class EditorStore {
   }
 
   /** Replaces the whole document (open file). */
-  load(doc: DeckDocument, fileName: string, handle: FileSystemFileHandle | null = null): void {
+  load(doc: DeckDocument, fileName: string, handle: FileSystemFileHandle | null = null, assets: Assets = new Assets()): void {
     this.doc.free();
     this.doc = doc;
+    this.assets.dispose();
+    this.assets = assets;
+    this.images.clear();
+    this.images.assets = assets;
     this.fileName = fileName;
     this.fileHandle = handle;
     this.savedRev = doc.rev;

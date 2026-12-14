@@ -1,7 +1,6 @@
 // Selection chrome: outlines, resize/rotate handles, snap guides, marquee.
 // Geometry is computed in slide units, then mapped to screen (CSS px) for drawing
 // and hit-testing, so handles stay the same on-screen size at any zoom.
-import type { Canvas, CanvasKit, Paint } from "canvaskit-wasm";
 import { rotatePoint, type SlideObject } from "@deck/core-wasm";
 import type { EditorStore, View } from "./store";
 
@@ -52,34 +51,39 @@ export function handleCursor(hit: HandleHit, rotation: number): string {
   return cursors[Math.round(angle / 45) % 4];
 }
 
+/**
+ * Draws the chrome with Canvas2D on a transparent canvas stacked above the
+ * slide canvas and the DOM media layer, so handles stay visible over videos.
+ */
 export class ChromePainter {
-  private line: Paint;
-  private fill: Paint;
-  constructor(private ck: CanvasKit) {
-    this.line = new ck.Paint();
-    this.line.setAntiAlias(true);
-    this.line.setStyle(ck.PaintStyle.Stroke);
-    this.fill = new ck.Paint();
-    this.fill.setAntiAlias(true);
-  }
-
   /** Draws in CSS px (the caller has applied the devicePixelRatio scale). */
-  draw(canvas: Canvas, store: EditorStore): void {
-    const { ck } = this;
+  draw(g: CanvasRenderingContext2D, store: EditorStore, size: { w: number; h: number }): void {
     const v = store.view;
-    const sel = store.selectedObjects;
-    const accent: [number, number, number, number] = [0.2, 0.55, 1, 1];
+    const deck = store.doc.deck();
+    const accent = "#338cff";
 
-    for (const o of sel) {
-      this.outline(canvas, o, v, accent, 1.5);
-    }
+    // Dim everything outside the slide (objects and media may extend past it).
+    const [x0, y0] = toScreen(v, 0, 0);
+    const [x1, y1] = toScreen(v, deck.size.w, deck.size.h);
+    g.fillStyle = "rgba(33, 38, 43, 0.72)";
+    g.beginPath();
+    g.rect(0, 0, size.w, size.h);
+    g.rect(x0, y0, x1 - x0, y1 - y0);
+    g.fill("evenodd");
+
+    const sel = store.selectedObjects;
+    g.lineWidth = 1.5;
+    g.strokeStyle = accent;
+    for (const o of sel) this.outline(g, o, v);
     if (sel.length > 1) {
       const b = store.doc.bounds(store.slideId, store.selection);
       if (b) {
-        const [x0, y0] = toScreen(v, b.x, b.y);
-        const [x1, y1] = toScreen(v, b.x + b.w, b.y + b.h);
-        this.stroke(accent, 1, 0.6);
-        canvas.drawRect(ck.LTRBRect(x0, y0, x1, y1), this.line);
+        const [bx0, by0] = toScreen(v, b.x, b.y);
+        const [bx1, by1] = toScreen(v, b.x + b.w, b.y + b.h);
+        g.globalAlpha = 0.6;
+        g.lineWidth = 1;
+        g.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
+        g.globalAlpha = 1;
       }
     }
     if (sel.length === 1 && !sel[0].locked) {
@@ -88,62 +92,58 @@ export class ChromePainter {
       // Stem from the top-centre to the rotate handle.
       const [tx, ty] = toScreen(v, ...boxPoint(o, 0.5, 0));
       const rot = hs[hs.length - 1];
-      this.stroke(accent, 1.5);
-      canvas.drawLine(tx, ty, rot.x, rot.y, this.line);
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(tx, ty);
+      g.lineTo(rot.x, rot.y);
+      g.stroke();
+      const s = HANDLE_SIZE / 2;
       for (const h of hs) {
-        const s = HANDLE_SIZE / 2;
-        const r = ck.LTRBRect(h.x - s, h.y - s, h.x + s, h.y + s);
-        this.fill.setColorComponents(1, 1, 1, 1);
-        if (h.hit.kind === "rotate") canvas.drawOval(r, this.fill);
-        else canvas.drawRect(r, this.fill);
-        this.stroke(accent, 1.5);
-        if (h.hit.kind === "rotate") canvas.drawOval(r, this.line);
-        else canvas.drawRect(r, this.line);
+        g.beginPath();
+        if (h.hit.kind === "rotate") g.arc(h.x, h.y, s, 0, Math.PI * 2);
+        else g.rect(h.x - s, h.y - s, HANDLE_SIZE, HANDLE_SIZE);
+        g.fillStyle = "#fff";
+        g.fill();
+        g.stroke();
       }
     }
 
     // Snap guides.
-    this.stroke([1, 0.18, 0.5, 1], 1);
-    for (const g of store.overlay.guides) {
-      if (g.axis === "x") {
-        const [x, y0] = toScreen(v, g.pos, g.from);
-        const [, y1] = toScreen(v, g.pos, g.to);
-        canvas.drawLine(x, y0, x, y1, this.line);
+    g.strokeStyle = "#ff2e80";
+    g.lineWidth = 1;
+    g.beginPath();
+    for (const gd of store.overlay.guides) {
+      if (gd.axis === "x") {
+        const [x, ya] = toScreen(v, gd.pos, gd.from);
+        const [, yb] = toScreen(v, gd.pos, gd.to);
+        g.moveTo(x, ya);
+        g.lineTo(x, yb);
       } else {
-        const [x0, y] = toScreen(v, g.from, g.pos);
-        const [x1] = toScreen(v, g.to, g.pos);
-        canvas.drawLine(x0, y, x1, y, this.line);
+        const [xa, y] = toScreen(v, gd.from, gd.pos);
+        const [xb] = toScreen(v, gd.to, gd.pos);
+        g.moveTo(xa, y);
+        g.lineTo(xb, y);
       }
     }
+    g.stroke();
 
     const m = store.overlay.marquee;
     if (m) {
-      const [x0, y0] = toScreen(v, m.x0, m.y0);
-      const [x1, y1] = toScreen(v, m.x1, m.y1);
-      const r = ck.LTRBRect(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1));
-      this.fill.setColorComponents(0.2, 0.55, 1, 0.12);
-      canvas.drawRect(r, this.fill);
-      this.stroke(accent, 1);
-      canvas.drawRect(r, this.line);
+      const [mx0, my0] = toScreen(v, m.x0, m.y0);
+      const [mx1, my1] = toScreen(v, m.x1, m.y1);
+      g.fillStyle = "rgba(51, 140, 255, 0.12)";
+      g.fillRect(Math.min(mx0, mx1), Math.min(my0, my1), Math.abs(mx1 - mx0), Math.abs(my1 - my0));
+      g.strokeStyle = accent;
+      g.strokeRect(Math.min(mx0, mx1), Math.min(my0, my1), Math.abs(mx1 - mx0), Math.abs(my1 - my0));
     }
   }
 
-  private outline(canvas: Canvas, o: SlideObject, v: View, c: [number, number, number, number], width: number) {
+  private outline(g: CanvasRenderingContext2D, o: SlideObject, v: View) {
     const pts = [boxPoint(o, 0, 0), boxPoint(o, 1, 0), boxPoint(o, 1, 1), boxPoint(o, 0, 1)].map(([x, y]) => toScreen(v, x, y));
-    this.stroke(c, width);
-    for (let i = 0; i < 4; i++) {
-      const [a, b] = [pts[i], pts[(i + 1) % 4]];
-      canvas.drawLine(a[0], a[1], b[0], b[1], this.line);
-    }
-  }
-
-  private stroke(c: [number, number, number, number], width: number, alpha = 1) {
-    this.line.setStrokeWidth(width);
-    this.line.setColorComponents(c[0], c[1], c[2], c[3] * alpha);
-  }
-
-  dispose(): void {
-    this.line.delete();
-    this.fill.delete();
+    g.beginPath();
+    g.moveTo(...pts[0]);
+    for (let i = 1; i < 4; i++) g.lineTo(...pts[i]);
+    g.closePath();
+    g.stroke();
   }
 }

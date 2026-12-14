@@ -79,3 +79,13 @@ code { color: var(--muted); font-size: 12px; }
   background: #5a1f2b; border: 1px solid #a23a50; padding: 8px 14px; border-radius: 8px; max-width: 70vw;
 }
 .fatal { color: #ff8a8a; padding: 24px; white-space: pre-wrap; }
+.canvas-wrap canvas.chrome { z-index: 2; }
+.canvas-wrap .deck-overlay { z-index: 1; }
+.row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.asset-button {
+  display: inline-block; margin: -4px 0 10px; color: var(--accent); cursor: pointer; font-size: 12px;
+}
+.asset-button:hover { text-decoration: underline; }
+.presenter { position: fixed; inset: 0; z-index: 100; background: #000; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #4a9bff; }

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@deck/core-wasm": "workspace:*",
+    "@deck/player": "workspace:*",
     "@deck/renderer": "workspace:*",
     "canvaskit-wasm": "0.42.0",
     "react": "19.3.1",

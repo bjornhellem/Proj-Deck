@@ -62,6 +62,9 @@ export class Presentation {
   private cleanup: (() => void)[] = [];
   /** Test hook: the last frame's morph objects. */
   lastFrame: SlideObject[] = [];
+  /** Recent frame work times (ms) and intervals between animation frames (ms). */
+  perf = { work: [] as number[], interval: [] as number[] };
+  private lastFrameAt = 0;
 
   constructor(private o: PresentationOptions) {
     const { ck, container } = o;
@@ -241,6 +244,8 @@ export class Presentation {
     const s = this.surface;
     if (!s) return;
     const now = performance.now();
+    if (this.phase.kind !== "idle" && this.lastFrameAt) this.track(this.perf.interval, now - this.lastFrameAt);
+    this.lastFrameAt = this.phase.kind === "idle" ? 0 : now;
     const deck = this.o.doc.deck();
     const slide = this.slides[this.index];
     const c = s.getCanvas();
@@ -295,6 +300,12 @@ export class Presentation {
     }
     c.restore();
     s.flush();
+    this.track(this.perf.work, performance.now() - now);
     if (animating) this.invalidate();
+  }
+
+  private track(a: number[], v: number) {
+    a.push(v);
+    if (a.length > 600) a.shift();
   }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Surface } from "canvaskit-wasm";
-import { SlideRenderer, type CanvasKit, type Fonts } from "@deck/renderer";
+import { DomOverlay, SlideRenderer, type Assets, type CanvasKit, type Fonts } from "@deck/renderer";
 import { ChromePainter, toSlide } from "./chrome";
 import { Interaction } from "./interaction";
 import type { EditorStore, View } from "./store";
@@ -18,20 +18,34 @@ interface Props {
   ck: CanvasKit;
   fonts: Fonts;
   interactionRef: React.MutableRefObject<Interaction | null>;
+  /** Files dropped on the canvas, with the slide point they landed on. */
+  onDropFiles?: (files: File[], at: [number, number]) => void;
 }
 
-/** The editing canvas. Rendering is imperative (requestAnimationFrame), not React. */
-export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
+/**
+ * The editing canvas, in three stacked layers, all updated in the same frame:
+ * 1. CanvasKit canvas: the slide (shapes, text, images);
+ * 2. DOM overlay: <video> and <iframe> objects, same view transform;
+ * 3. Canvas2D chrome: dimming outside the slide, selection, handles, guides.
+ *    It receives the pointer events.
+ * Rendering is imperative (requestAnimationFrame), not React.
+ */
+export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sceneRef = useRef<HTMLCanvasElement>(null);
+  const chromeRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
-    const canvas = canvasRef.current!;
-    const renderer = new SlideRenderer(ck, fonts);
-    const chrome = new ChromePainter(ck);
-    const interaction = new Interaction(store, canvas);
+    const scene = sceneRef.current!;
+    const chromeCanvas = chromeRef.current!;
+    const g = chromeCanvas.getContext("2d")!;
+    const renderer = new SlideRenderer(ck, fonts, store.images);
+    const chrome = new ChromePainter();
+    const interaction = new Interaction(store, chromeCanvas);
     interactionRef.current = interaction;
+    let overlay: DomOverlay | null = null;
+    let overlayAssets: Assets | null = null;
     let surface: Surface | null = null;
     let raf = 0;
     let size = { w: 0, h: 0, dpr: 1 };
@@ -41,11 +55,13 @@ export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
       const dpr = window.devicePixelRatio || 1;
       const r = wrap.getBoundingClientRect();
       size = { w: r.width, h: r.height, dpr };
-      canvas.width = Math.max(1, Math.round(r.width * dpr));
-      canvas.height = Math.max(1, Math.round(r.height * dpr));
-      canvas.style.width = `${r.width}px`;
-      canvas.style.height = `${r.height}px`;
-      surface = ck.MakeWebGLCanvasSurface(canvas) ?? ck.MakeSWCanvasSurface(canvas);
+      for (const c of [scene, chromeCanvas]) {
+        c.width = Math.max(1, Math.round(r.width * dpr));
+        c.height = Math.max(1, Math.round(r.height * dpr));
+        c.style.width = `${r.width}px`;
+        c.style.height = `${r.height}px`;
+      }
+      surface = ck.MakeWebGLCanvasSurface(scene) ?? ck.MakeSWCanvasSurface(scene);
       if (store.fit) store.setView(fitView(store, r.width, r.height), true);
       draw();
     };
@@ -54,30 +70,34 @@ export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
       raf = 0;
       if (!surface) return;
       const t0 = performance.now();
-      const c = surface.getCanvas();
       const v = store.view;
       const deck = store.doc.deck();
-      const { w, h } = deck.size;
+      const slide = store.slide;
+
+      // 1. Slide.
+      const c = surface.getCanvas();
       c.clear(ck.Color4f(0.13, 0.15, 0.17, 1));
       c.save();
       c.scale(size.dpr, size.dpr);
-      c.save();
       c.translate(v.ox, v.oy);
       c.scale(v.scale, v.scale);
-      renderer.drawSlide(c, deck, store.slide);
-      c.restore();
-      // Dim whatever lies outside the slide (objects may extend past its edges).
-      const dim = new ck.Paint();
-      dim.setColorComponents(0.13, 0.15, 0.17, 0.72);
-      const [x0, y0, x1, y1] = [v.ox, v.oy, v.ox + w * v.scale, v.oy + h * v.scale];
-      c.drawRect(ck.LTRBRect(0, 0, size.w, y0), dim);
-      c.drawRect(ck.LTRBRect(0, y1, size.w, size.h), dim);
-      c.drawRect(ck.LTRBRect(0, y0, x0, y1), dim);
-      c.drawRect(ck.LTRBRect(x1, y0, size.w, y1), dim);
-      dim.delete();
-      chrome.draw(c, store);
+      renderer.drawSlide(c, deck, slide, { media: "skip" });
       c.restore();
       surface.flush();
+
+      // 2. Media (recreated when another deck, with other assets, is opened).
+      if (overlayAssets !== store.assets) {
+        overlay?.dispose();
+        overlay = new DomOverlay(wrap, { assets: store.assets, live: false });
+        wrap.insertBefore(overlay.root, chromeCanvas);
+        overlayAssets = store.assets;
+      }
+      overlay!.update(slide.objects, v);
+
+      // 3. Chrome.
+      g.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+      g.clearRect(0, 0, size.w, size.h);
+      chrome.draw(g, store, size);
       store.recordFrame("render", performance.now() - t0);
     };
 
@@ -88,21 +108,21 @@ export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
     const ro = new ResizeObserver(makeSurface);
     ro.observe(wrap);
 
-    // Pointer events.
+    // Pointer events go to the top (chrome) canvas.
     const down = (e: PointerEvent) => interaction.down(e);
     const move = (e: PointerEvent) => interaction.move(e);
     const up = (e: PointerEvent) => interaction.up(e);
-    canvas.addEventListener("pointerdown", down);
-    canvas.addEventListener("pointermove", move);
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
+    chromeCanvas.addEventListener("pointerdown", down);
+    chromeCanvas.addEventListener("pointermove", move);
+    chromeCanvas.addEventListener("pointerup", up);
+    chromeCanvas.addEventListener("pointercancel", up);
 
     // Wheel: pan; Ctrl/Cmd+wheel (and trackpad pinch): zoom about the pointer.
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const v = store.view;
       if (e.ctrlKey || e.metaKey) {
-        const r = canvas.getBoundingClientRect();
+        const r = chromeCanvas.getBoundingClientRect();
         const sx = e.clientX - r.left;
         const sy = e.clientY - r.top;
         const [x, y] = toSlide(v, sx, sy);
@@ -113,7 +133,22 @@ export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
         store.setView({ ...v, ox: v.ox - e.deltaX, oy: v.oy - e.deltaY });
       }
     };
-    canvas.addEventListener("wheel", wheel, { passive: false });
+    chromeCanvas.addEventListener("wheel", wheel, { passive: false });
+
+    // Media files dropped on the canvas are inserted where they land.
+    const dragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type));
+      if (!files.length || !onDropFiles) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = chromeCanvas.getBoundingClientRect();
+      onDropFiles(files, toSlide(store.view, e.clientX - r.left, e.clientY - r.top));
+    };
+    chromeCanvas.addEventListener("dragover", dragOver);
+    chromeCanvas.addEventListener("drop", drop);
 
     // Re-fit when asked (e.g. "Fit" button or a newly opened deck).
     const offFit = store.subscribe(() => {
@@ -129,21 +164,24 @@ export function CanvasView({ store, ck, fonts, interactionRef }: Props) {
       offInvalidate();
       offFit();
       ro.disconnect();
-      canvas.removeEventListener("pointerdown", down);
-      canvas.removeEventListener("pointermove", move);
-      canvas.removeEventListener("pointerup", up);
-      canvas.removeEventListener("pointercancel", up);
-      canvas.removeEventListener("wheel", wheel);
+      chromeCanvas.removeEventListener("pointerdown", down);
+      chromeCanvas.removeEventListener("pointermove", move);
+      chromeCanvas.removeEventListener("pointerup", up);
+      chromeCanvas.removeEventListener("pointercancel", up);
+      chromeCanvas.removeEventListener("wheel", wheel);
+      chromeCanvas.removeEventListener("dragover", dragOver);
+      chromeCanvas.removeEventListener("drop", drop);
       interactionRef.current = null;
+      overlay?.dispose();
       renderer.dispose();
-      chrome.dispose();
       surface?.delete();
     };
-  }, [store, ck, fonts, interactionRef]);
+  }, [store, ck, fonts, interactionRef, onDropFiles]);
 
   return (
     <div ref={wrapRef} className="canvas-wrap">
-      <canvas ref={canvasRef} data-testid="canvas" />
+      <canvas ref={sceneRef} />
+      <canvas ref={chromeRef} data-testid="canvas" className="chrome" />
     </div>
   );
 }
