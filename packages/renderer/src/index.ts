@@ -1,8 +1,12 @@
 import CanvasKitInit, { type CanvasKit } from "canvaskit-wasm";
 
-export { SlideRenderer, type DrawOptions } from "./scene";
+export { SlideRenderer, type DrawOptions, type Scene } from "./scene";
 export { loadFonts, bundledFonts, FALLBACK_FAMILY, type Fonts, type FontSource } from "./fonts";
 export { parseHex, resolveColor, resolveFont, type RGBA } from "./color";
+export { Assets } from "./assets";
+export { ImageStore } from "./images";
+export { DomOverlay, checkEmbeddable, type EmbedCheck, type OverlayOptions, type OverlayView } from "./overlay";
+export { IDENTITY, animationEnd, ease, phaseFx, phaseLength, sampleEnter, sampleExit, type Fx } from "./animation";
 export type { CanvasKit } from "canvaskit-wasm";
 
 /** Loads CanvasKit. `wasmUrl` is where canvaskit.wasm is served from. */

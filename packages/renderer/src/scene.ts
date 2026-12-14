@@ -5,8 +5,10 @@
 // inside their group's frame, so nesting composes naturally.
 import type { Canvas, CanvasKit, Paint, Paragraph as CkParagraph, Path as CkPath } from "canvaskit-wasm";
 import type { Deck, Paragraph, Slide, SlideObject, Theme } from "@deck/core-wasm";
+import type { Fx } from "./animation";
 import { resolveColor, resolveFont, type RGBA } from "./color";
 import { FALLBACK_FAMILY, type Fonts } from "./fonts";
+import type { ImageStore } from "./images";
 
 interface PathEntry {
   key: string;
@@ -18,10 +20,26 @@ interface TextEntry {
   height: number;
 }
 
-/** Per-object overrides applied at draw time without touching the document (used by morph later). */
 export interface DrawOptions {
-  /** Objects not to draw (e.g. ones rendered by the DOM overlay). */
+  /** Objects not to draw. */
   skip?: Set<string>;
+  /**
+   * How to draw video and embed objects: "skip" when a DOM overlay shows them
+   * (editor, presenter); "poster" to draw their poster / fallback image instead
+   * (thumbnails, PNG export).
+   */
+  media?: "skip" | "poster";
+  /** Per-object animation effects (top-level ids). */
+  fx?: Map<string, Fx>;
+}
+
+/** What to draw: a slide, or a computed frame such as a morph step. */
+export interface Scene {
+  /** Scope for per-object caches (e.g. the slide id). */
+  key: string;
+  /** Background colour value (hex or theme reference). */
+  background: string;
+  objects: SlideObject[];
 }
 
 const MAX_CACHE = 4000;
@@ -30,12 +48,14 @@ export class SlideRenderer {
   private fill: Paint;
   private stroke: Paint;
   private layerPaint: Paint;
+  private imagePaint: Paint;
   private paths = new Map<string, PathEntry>();
   private texts = new Map<string, TextEntry>();
 
   constructor(
     private ck: CanvasKit,
     private fonts: Fonts,
+    public images: ImageStore | null = null,
   ) {
     this.fill = new ck.Paint();
     this.fill.setAntiAlias(true);
@@ -45,34 +65,50 @@ export class SlideRenderer {
     this.stroke.setStyle(ck.PaintStyle.Stroke);
     this.stroke.setStrokeJoin(ck.StrokeJoin.Round);
     this.layerPaint = new ck.Paint();
+    this.imagePaint = new ck.Paint();
+    this.imagePaint.setAntiAlias(true);
   }
 
   /** Draws a slide in slide coordinates (the caller sets up the view transform). */
   drawSlide(canvas: Canvas, deck: Deck, slide: Slide, opts: DrawOptions = {}): void {
+    this.drawScene(canvas, deck, { key: slide.id, background: slide.background ?? "theme.bg", objects: slide.objects }, opts);
+  }
+
+  /** Draws any scene: background over the whole slide, then the objects. */
+  drawScene(canvas: Canvas, deck: Deck, scene: Scene, opts: DrawOptions = {}): void {
     const { theme, size } = deck;
-    this.setColor(this.fill, resolveColor(slide.background ?? "theme.bg", theme), 1);
+    this.setColor(this.fill, resolveColor(scene.background, theme), 1);
     canvas.drawRect(this.ck.LTRBRect(0, 0, size.w, size.h), this.fill);
-    for (const o of slide.objects) this.drawObject(canvas, theme, `${slide.id}/`, o, 1, opts);
+    this.drawObjects(canvas, theme, scene.key, scene.objects, opts);
     this.trimCaches();
   }
 
-  private drawObject(canvas: Canvas, theme: Theme, scope: string, o: SlideObject, alpha: number, opts: DrawOptions): void {
+  /** Draws objects only (no background), e.g. to layer a slide over another. */
+  drawObjects(canvas: Canvas, theme: Theme, key: string, objects: SlideObject[], opts: DrawOptions = {}): void {
+    for (const o of objects) this.drawObject(canvas, theme, `${key}/`, o, 1, opts, opts.fx?.get(o.id));
+  }
+
+  private drawObject(canvas: Canvas, theme: Theme, scope: string, o: SlideObject, alpha: number, opts: DrawOptions, fx?: Fx): void {
     if (o.hidden || opts.skip?.has(o.id)) return;
-    const opacity = alpha * (o.opacity ?? 1);
-    if (opacity <= 0) return;
+    const isMedia = o.type === "video" || o.type === "embed";
+    if (isMedia && opts.media !== "poster") return;
+    const opacity = alpha * (o.opacity ?? 1) * (fx?.alpha ?? 1);
+    if (opacity <= 0 || (fx && fx.reveal <= 0)) return;
     const { ck } = this;
     canvas.save();
-    // Local frame: rotate about the box centre, origin at the box's top-left.
-    canvas.translate(o.x + o.w / 2, o.y + o.h / 2);
-    if (o.rotation) canvas.rotate(o.rotation, 0, 0);
+    // Local frame: rotate (and scale, for effects) about the box centre, origin at the box's top-left.
+    canvas.translate(o.x + o.w / 2 + (fx?.dx ?? 0), o.y + o.h / 2 + (fx?.dy ?? 0));
+    const rot = (o.rotation ?? 0) + (fx?.rotate ?? 0);
+    if (rot) canvas.rotate(rot, 0, 0);
+    if (fx && fx.scale !== 1) canvas.scale(fx.scale, fx.scale);
     canvas.translate(-o.w / 2, -o.h / 2);
+    if (fx && fx.reveal < 1) canvas.clipRect(ck.LTRBRect(-1e5, -1e5, o.w * fx.reveal, 1e5), ck.ClipOp.Intersect, true);
     const key = scope + o.id;
 
     switch (o.type) {
       case "rect": {
         // Radius is clamped to half the shorter side (a pill at most).
-        const r = Math.min(o.radius ?? 0, o.w / 2, o.h / 2);
-        const rr = ck.RRectXY(ck.LTRBRect(0, 0, o.w, o.h), r, r);
+        const rr = this.rrect(o.w, o.h, o.radius ?? 0);
         if (o.fill) canvas.drawRRect(rr, this.setColor(this.fill, resolveColor(o.fill, theme), opacity));
         if (o.stroke && (o.strokeWidth ?? 1) > 0) canvas.drawRRect(rr, this.setStroke(resolveColor(o.stroke, theme), o.strokeWidth ?? 1, opacity));
         break;
@@ -100,6 +136,17 @@ export class SlideRenderer {
         if (opacity < 1) canvas.restore();
         break;
       }
+      case "image":
+        this.drawImage(canvas, o.src, o.w, o.h, o.radius ?? 0, o.crop, opacity);
+        break;
+      case "video":
+        if (o.poster) this.drawImage(canvas, o.poster, o.w, o.h, 0, undefined, opacity);
+        else this.placeholder(canvas, o.w, o.h, opacity, true);
+        break;
+      case "embed":
+        if (o.fallbackImage) this.drawImage(canvas, o.fallbackImage, o.w, o.h, 0, undefined, opacity);
+        else this.placeholder(canvas, o.w, o.h, opacity, false);
+        break;
       case "group": {
         // A layer so overlapping children fade as one.
         if (opacity < 1) this.saveAlphaLayer(canvas, opacity);
@@ -107,16 +154,54 @@ export class SlideRenderer {
         if (opacity < 1) canvas.restore();
         break;
       }
-      default: {
-        // image / video / embed arrive in M2: draw a labelled placeholder.
-        const r = ck.LTRBRect(0, 0, o.w, o.h);
-        canvas.drawRect(r, this.setColor(this.fill, [0.5, 0.55, 0.6, 0.35], opacity));
-        canvas.drawRect(r, this.setStroke([0.8, 0.85, 0.9, 1], 2, opacity));
-        canvas.drawLine(0, 0, o.w, o.h, this.stroke);
-        canvas.drawLine(o.w, 0, 0, o.h, this.stroke);
-      }
     }
     canvas.restore();
+  }
+
+  private rrect(w: number, h: number, radius: number) {
+    const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+    return this.ck.RRectXY(this.ck.LTRBRect(0, 0, w, h), r, r);
+  }
+
+  /** Draws an image stretched to (w, h), showing only the crop region (fractions of the source). */
+  private drawImage(canvas: Canvas, src: string, w: number, h: number, radius: number, crop: { x: number; y: number; w: number; h: number } | undefined, opacity: number) {
+    const { ck } = this;
+    const img = this.images?.get(src) ?? null;
+    if (!img) return this.placeholder(canvas, w, h, opacity, false, this.images?.failed(src));
+    const iw = img.width();
+    const ih = img.height();
+    const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
+    const srcRect = ck.XYWHRect(c.x * iw, c.y * ih, Math.max(1e-3, c.w * iw), Math.max(1e-3, c.h * ih));
+    const clipped = radius > 0;
+    if (clipped) {
+      canvas.save();
+      canvas.clipRRect(this.rrect(w, h, radius), ck.ClipOp.Intersect, true);
+    }
+    this.imagePaint.setAlphaf(opacity);
+    canvas.drawImageRectOptions(img, srcRect, ck.LTRBRect(0, 0, w, h), ck.FilterMode.Linear, ck.MipmapMode.Linear, this.imagePaint);
+    if (clipped) canvas.restore();
+  }
+
+  /** A neutral box with a cross (or a play triangle for video) while media is missing or loading. */
+  private placeholder(canvas: Canvas, w: number, h: number, opacity: number, video: boolean, failed = false) {
+    const { ck } = this;
+    const r = ck.LTRBRect(0, 0, w, h);
+    canvas.drawRect(r, this.setColor(this.fill, failed ? [0.6, 0.25, 0.3, 0.45] : [0.5, 0.55, 0.6, 0.35], opacity));
+    canvas.drawRect(r, this.setStroke([0.8, 0.85, 0.9, 1], 2, opacity));
+    if (video) {
+      const s = Math.min(w, h) * 0.2;
+      const b = new ck.PathBuilder();
+      b.moveTo(w / 2 - s * 0.6, h / 2 - s);
+      b.lineTo(w / 2 + s, h / 2);
+      b.lineTo(w / 2 - s * 0.6, h / 2 + s);
+      b.close();
+      const p = b.detachAndDelete();
+      canvas.drawPath(p, this.setColor(this.fill, [0.9, 0.92, 0.95, 0.9], opacity));
+      p.delete();
+    } else {
+      canvas.drawLine(0, 0, w, h, this.stroke);
+      canvas.drawLine(w, 0, 0, h, this.stroke);
+    }
   }
 
   private saveAlphaLayer(canvas: Canvas, alpha: number) {
@@ -219,5 +304,6 @@ export class SlideRenderer {
     this.fill.delete();
     this.stroke.delete();
     this.layerPaint.delete();
+    this.imagePaint.delete();
   }
 }
