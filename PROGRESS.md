@@ -1,40 +1,62 @@
 # Progress
 
-## Status: M1 complete, awaiting review (branch `m1-core-editor`)
+## Status: M2 complete, awaiting review (branch `m2-media-present`, based on `m1-core-editor`)
 
-### M1 "done when" check
-- **Open demo, rearrange, undo everything, save, reload, same result:** covered by the Playwright test `e2e/editor.spec.ts` ("M1: open demo…"). It opens `schema/examples/demo.deck.json`, moves, resizes, rotates and deletes, undoes back to the exact opened document, redoes, saves (download), reloads the app, opens the saved file, and compares the JSON byte for byte.
-- **60 fps dragging with 200 objects:** the perf test (`?stress=200`, select all, 120-frame drag) measures p95 **≈2 ms** to apply the 200 move ops and **≈7.5 ms** to render a frame, on software-emulated WebGL in CI (a real GPU is faster). That's within the 16.7 ms frame budget. The whole drag is one undo step.
+### M2 "done when" check
+All verified by Playwright tests in `e2e/m2.spec.ts`:
+- **The demo presents with smooth morphs between at least three slides.** The demo now has 5 slides, each arriving by morph. The test presents it and checks mid-transition frames: the orb flies and changes colour, the card rotates, the star spins, the photo fades in, and on the last slide the photo grows to full-bleed while its crop is interpolated (Ken Burns).
+- **Video plays.** On slide 4 the video autoplays (muted, looping) and its time advances. It also plays in the standalone player.
+- **The player works from a static web server.** `pnpm build:player` output is served by a plain Node static server (`scripts/serve-static.mjs`). The test loads the page, navigates by click and keys, and checks the video plays from the `.deck`'s own assets.
+- Also tested:
+  - embeds that refuse framing (X-Frame-Options, CSP `frame-ancestors`) or can't be reached show the fallback image and a link, and a framable page loads live;
+  - inserting an image, cropping it, saving as `.deck`, reloading and reopening gives the same JSON and the same asset files.
 
-### Done
-- `crates/deck-core` (Rust): model (serde, strict), semantic validation, all 17 ops + `updateSlide`, exact inverses, atomic batches, undo/redo, transactions with drag coalescing, geometry (rotated bounds, hit-testing, marquee, snapping with guides, rotated resize with anchored corner), WASM bindings. 23 tests, including 20 × 60 random edit sequences undone step by step, and a test that applies every example in `docs/OPERATIONS.md`.
-- `packages/core-wasm`: typed TS wrapper (`DeckDocument`, `DeckError`, geometry helpers), TS types generated from the schema (`pnpm gen:types`), Vitest tests incl. Rust output validated against the schema with Ajv.
-- `packages/renderer`: CanvasKit renderer for rect, ellipse, path and text (runs, weights, italic, colour, alignment, line height, vertical align), groups with opacity layers, per-object path/paragraph caches. Image/video/embed draw a placeholder until M2.
-- `packages/editor`: React editor with slide list (thumbnails, add/duplicate/delete, drag to reorder), canvas, property panel (geometry, colours with theme swatches, stroke, radius, plain text + one style, locked/hidden; slide background, transition, notes), toolbar, keyboard shortcuts, open/save (File System Access API with fallback), zoom/pan, error toasts.
-- Docs: `FORMAT.md`, `OPERATIONS.md`, `ARCHITECTURE.md`, `README.md`. CI workflow (`.github/workflows/ci.yml`): fmt, clippy, cargo test, WASM build, generated-types check, schema validation of examples, typecheck, Vitest, Playwright.
+### Smoothness, measured honestly
+- Our own work per presenter frame is small: p95 ≈ 8 ms, and 1.5–2.6 ms median per morph frame.
+- In this CI container the browser has no GPU (SwiftShader software rendering). At 1400×820 frames arrive every ~25 ms (~40 fps), limited by software rasterisation of a full-window canvas.
+- At a quarter of the pixels (700×410) every transition runs at 60 fps. A blank WebGL page in the same setup runs at 60 fps, and our JS work stays far below a frame.
+- I expect 60 fps on a laptop with a GPU, but **I couldn't verify that here**. Please try `pnpm dev` → Present on real hardware.
+- Two fixes came out of profiling:
+  - text in morphs now scales instead of being re-laid out each frame (3.9 → 0.1 ms per frame);
+  - the presenter warms up GPU shaders before the first transition.
 
-### Decisions made during M1 (not covered by the brief, easy to revisit)
-- Added an **`updateSlide`** op (background, notes): the op list had no way to change them.
-- `duplicateSlide` **keeps object ids** (the copy morphs from the original); new objects created in the editor get ids unused anywhere in the deck, so they never morph by accident.
-- Marquee selects objects **fully inside** the rectangle (PowerPoint/Keynote behaviour).
-- M1 selects **top-level objects only**; clicking a group child selects the group. Entering groups comes later.
-- Resize/rotate handles appear for a **single** selection; a multi-selection can be moved, grouped, deleted and reordered.
-- Locked objects can be selected but not moved, resized or rotated.
-- Text editing in M1 is plain text in the property panel with one style for the box (taken from its first run); rich editing is M3.
-- Positions written by drags are rounded to 0.01 units, rotation to 0.1°, to keep files tidy.
-- `rustfmt.toml` sets `max_width = 140`.
+### Done in M2
+- **Core (Rust):** `morph.rs` (match by id, interpolate geometry, colour in linear light, radius, stroke width, crop; cross-fade on content changes) and `easing.rs`, both exposed to TS.
+- **`.deck` packages:** dependency-free zip reader/writer (platform `CompressionStream`), with CRC checks, path-traversal protection and deterministic output. It interoperates with `zip`/`unzip` (tested).
+- **Renderer:**
+  - `Assets` and `ImageStore`, for images with crop and corner radius;
+  - posters and fallback images in thumbnails;
+  - enter/exit animation effects (fade, rise, pop, spin, draw);
+  - `DomOverlay` for video and iframes, kept in the same frame and transform as the canvas, with embed refusal detection.
+- **Player (`packages/player`):** `Presentation` handles exit → transition → enter phases, fullscreen, keys and click, and letterboxing. The embeddable bundle offers `<deck-player>` and `mountPlayer()`, and comes with a demo page.
+- **Editor:**
+  - insert images and videos (button or drag & drop; posters are generated automatically) and web embeds;
+  - media inspector: crop, fit to image, replace, video flags, embed URL and fallback;
+  - selection chrome on a layer above the media;
+  - `.deck` open/save (switching from `deck.json` to `.deck` once the deck holds assets);
+  - Present mode (F5), sharing the player's `Presentation`.
+- **Demo:** two media slides with generated assets in `schema/examples/assets/` (an abstract JPEG, a 4 s VP9 WebM and its poster). The core tests now use a stable 3-slide fixture, `schema/examples/basic.deck.json`.
 
-### Dependencies added beyond the brief's list (please confirm)
-- `@types/react`, `@types/react-dom`, `@types/node`: type definitions only, needed to typecheck the React editor and Node-side tests.
-- `@vitejs/plugin-react`: the standard React plugin for Vite.
-- (Approved earlier: `ajv`, `json-schema-to-typescript`, bundled Inter/Space Grotesk fonts.)
+### Decisions made during M2 (easy to revisit)
+- **Morph matches top-level objects only.** Groups morph as a unit.
+- **New objects that have an `enter` animation** wait for it instead of fading in during a morph. **Objects that morph** skip their exit and enter animations.
+- **Pressing next mid-animation** completes the animation; the next press advances. Going back shows the slide fully built.
+- **The `draw` animation is a left-to-right reveal** for now; a true stroke-tracing effect can come later.
+- **Text in a morph scales with its box** (Keynote-style) rather than re-wrapping.
+- **Embeds are sandboxed** (`allow-scripts allow-same-origin allow-forms allow-popups allow-presentation`) and inert in the editor. They're live in the presenter, where clicking them doesn't advance the slide.
+- **Videos without `autoplay`** show controls in the presenter. Unmuted autoplay that the browser blocks falls back to muted.
+- **Asset names** come from the file name, made unique (`assets/aurora-2.jpg`). Unreferenced assets are dropped on save.
+- **The demo now starts from `demo.deck`** (assets bundled in memory). `?deck=<url>` accepts a `.deck` or a `deck.json`.
+
+### Dependencies
+None added in M2. The zip support uses web-platform APIs, and `scripts/pack-deck.mjs` imports the TS source directly through Node's built-in type stripping (Node ≥ 22.18). Still awaiting your confirmation from M1: `@types/react`, `@types/react-dom`, `@types/node`, `@vitejs/plugin-react`.
 
 ## Known issues / notes
-- `deck_core_bg.wasm` is ~890 KB (~230 KB gzipped) because `wasm-opt` is off (it downloads binaryen) and the build optimises for speed. Can shrink later with `opt-level = "s"` + wasm-opt.
-- CanvasKit's WASM is 7.3 MB (3 MB gzipped). The full build includes features we don't use; a custom CanvasKit build could cut it substantially (later).
-- The property panel doesn't update live during a drag (by design: React re-renders on commit). It updates on release.
-- Chromium logs "GPU stall due to ReadPixels" when thumbnails are drawn under software GL; harmless.
-- Path hit-testing uses the rotated box, not the exact shape.
+- **DOM media always sits above canvas content**, regardless of z-order (a shape placed "in front of" a video shows behind it). Fixing it means splitting the canvas into layers around each media element; worth doing if decks need it.
+- **Embed refusal detection is best-effort.** Browsers don't expose blocked frames. We catch unreachable hosts, and X-Frame-Options/CSP when the server allows CORS; otherwise a page that refuses framing shows the browser's error page until the 10 s timeout. A desktop (Electron) build can check headers reliably.
+- **Under SwiftShader**, Chromium sometimes composites a black rectangle near a playing `<video>` above a WebGL canvas. The canvas pixels themselves are correct (verified by reading them back), so this is a compositor issue in software GL. If it shows up on real hardware, the player accepts `renderer="software"`.
+- **WASM sizes are unchanged from M1.** The core WASM is ~900 KB (~240 KB gzipped) and CanvasKit 7.3 MB (3 MB gzipped).
+- **A bare `deck.json` opened from disk can't reach its asset folder** (browsers don't grant directory access from a file picker). The editor warns, shows placeholders, and saves it back as `deck.json`. Opening the deck via `?deck=<url>` or as a `.deck` works.
 
-## Next: M2 (media and presenting)
-Image objects with crop, video/embed DOM overlay, `.deck` zip import/export, presenter mode with enter animations and morph transitions, `packages/player`.
+## Next: M3 (text and animation editing)
+Rich text editing (ProseMirror or Lexical, your choice), animation panel with preview, morph preview in the editor.

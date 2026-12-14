@@ -18,7 +18,7 @@ pnpm build:wasm                  # Rust core → packages/core-wasm/pkg
 pnpm dev                         # editor at http://localhost:5173
 ```
 
-The editor opens the demo deck. Other starting points: `?deck=<url>` loads a deck.json from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads any `deck.json` (or drop one on the window); **Save** writes it back.
+The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.deck` or `deck.json` from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads a `.deck` or `deck.json` (or drop one on the window); **Save** writes it back, as a `.deck` package once the deck contains images or video. **Media…** inserts images and videos (or drop them on the canvas), **Web…** embeds a live page, and **Present** (F5) presents from the current slide.
 
 | Keys | |
 |---|---|
@@ -30,7 +30,24 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a dec
 | Ctrl/Cmd+D, Ctrl/Cmd+G, Shift+Ctrl/Cmd+G | duplicate, group, ungroup |
 | `]` `[` (with Ctrl/Cmd: to front/back) | bring forward, send backward |
 | Delete, Esc | delete, deselect / cancel a drag |
+| F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |
+
+## Player
+
+A standalone, presenter-only bundle for web pages:
+
+```sh
+pnpm build:player     # packages/player/dist: deck-player.js + assets + demo page + demo.deck
+node scripts/serve-static.mjs packages/player/dist 4180   # or any static web server
+```
+
+```html
+<script type="module" src="deck-player.js"></script>
+<deck-player src="talk.deck"></deck-player>
+```
+
+Or from script: `import { mountPlayer } from "./deck-player.js"; mountPlayer(element, { src: "talk.deck" })`. Attributes: `start` (slide index), `controls="false"`, `renderer="software"`. `pnpm pack schema/examples/demo.deck.json out/demo.deck` makes a `.deck` from a `deck.json` and its assets.
 
 ## Test
 
@@ -38,7 +55,8 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a dec
 cargo test                # core: ops, inverses, undo/redo, geometry, docs examples
 pnpm test                 # Vitest: TS wrapper + Rust output validated against the schema
 pnpm validate:examples    # example decks against the JSON Schema
-pnpm test:e2e             # Playwright: open → edit → undo → save → reload, perf with 200 objects
+pnpm test:e2e             # Playwright (builds the player first): editing, perf, presenting with morphs,
+                          # video, embed fallbacks, .deck save/open, the player on a static server
 ```
 
 After changing the schema run `pnpm gen:types`.

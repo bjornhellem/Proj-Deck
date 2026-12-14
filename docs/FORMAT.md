@@ -2,7 +2,12 @@
 
 A deck is a JSON document. The source of truth for its shape is [`schema/deck.schema.json`](../schema/deck.schema.json) (JSON Schema 2020-12); this page explains it. Example: [`schema/examples/demo.deck.json`](../schema/examples/demo.deck.json).
 
-On disk a deck is either a bare `deck.json` (assets referenced by relative paths) or, from M2, a `.deck` zip containing `deck.json` and an `assets/` folder.
+On disk a deck is either:
+
+- a **`.deck` package**: a zip with `deck.json` at its root and the media it uses under `assets/` (the normal way to share a deck), or
+- a bare **`deck.json`**, with assets as paths relative to it (handy for development and for keeping decks in git).
+
+Asset references (`src`, `poster`, `fallbackImage`) are paths inside the deck (`assets/photo.jpg`) or absolute `http(s)` URLs. Inside a `.deck`, relative paths refer to zip entries; for a bare `deck.json` they resolve against the file's URL. The editor saves a `.deck` as soon as the deck holds asset files, with only the assets the deck still references. Zips are written deterministically (fixed timestamps, `deck.json` first, assets sorted), so the same deck always produces the same bytes. `node scripts/pack-deck.mjs deck.json out.deck` packs one from the command line.
 
 ## Conventions
 
@@ -46,11 +51,18 @@ Removing a theme colour or font that the deck still references is refused.
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `type` | `none` \| `fade` \| `morph` | | `morph` interpolates objects that share an id with the previous slide (position, size, rotation, opacity, fill, radius); others fade in/out. |
+| `type` | `none` \| `fade` \| `morph` | | See below. |
 | `duration` | seconds | 0.6 | > 0, ≤ 10. |
 | `easing` | Easing | `easeInOutCubic` | |
 
-**Easings:** `linear`, `easeInQuad`, `easeOutQuad`, `easeInOutQuad`, `easeInCubic`, `easeOutCubic`, `easeInOutCubic`, `easeOutBack`.
+**Easings:** `linear`, `easeInQuad`, `easeOutQuad`, `easeInOutQuad`, `easeInCubic`, `easeOutCubic`, `easeInOutCubic`, `easeOutBack` (overshoots slightly).
+
+**`fade`** cross-fades from the previous slide. **`morph`** matches top-level objects by `id`:
+
+- **On both slides, same type:** `x`, `y`, `w`, `h`, `rotation`, `opacity`, `radius`, `strokeWidth`, `fill` and `stroke` colour (mixed in linear light, so midpoints don't go muddy) and image `crop` are interpolated. Text scales with its box. If the content differs (text, path `d`, image `src`, group children…), the two versions cross-fade at the interpolated position.
+- **Same id, different type:** cross-fade, each in its own place.
+- **Only on the previous slide:** fades out. **Only on the new slide:** fades in, unless it has an `enter` animation, in which case it waits for that.
+- Videos with the same id and source keep playing through the morph.
 
 ## Objects
 
@@ -114,13 +126,13 @@ Run:
   "text": [{ "runs": [{ "text": "Slides as data", "size": 104, "weight": 600, "font": "theme.heading" }] }] }
 ```
 
-### `image` (rendered from M2)
+### `image`
 `src` (required): path inside the deck (`assets/photo.jpg`) or an http(s) URL. `crop`: `{ x, y, w, h }` as fractions 0–1 of the source image; the cropped region is stretched to the box. `radius`: corner radius.
 
-### `video` (M2)
+### `video`
 `src` (required), `poster`, `autoplay`, `loop`, `muted` (all booleans default false). Drawn in a DOM layer above the canvas.
 
-### `embed` (M2)
+### `embed`
 `url` (required, http/https): live web content in an iframe. `fallbackImage`: shown (with a link) if the page refuses to be embedded.
 
 ### `group`
@@ -137,7 +149,23 @@ Animations are data, never code:
 | `duration` | 0.5 | Seconds, > 0, ≤ 60. |
 | `easing` | `easeOutCubic` | |
 
-`enter` plays when the slide appears, `exit` before it leaves, `emphasis` in between (played from M2/M3).
+Presenting, moving from slide A to slide B runs:
+
+1. **exit** animations on A (objects that morph into B skip theirs);
+2. B's **transition**;
+3. **enter** animations on B (after a morph, only for objects new on B).
+
+`delay` counts from the start of its phase, so animations with different delays form a sequence. Pressing next during any of this completes it at once; the next press moves on. Going back shows the previous slide fully built.
+
+| Type | Enter | Exit |
+|---|---|---|
+| `fade` | opacity 0 → 1 | 1 → 0 |
+| `rise` | moves up 60 units into place while fading in | moves up and out while fading |
+| `pop` | scales 0.3 → 1 while fading in (try `easeOutBack`) | reverse |
+| `spin` | half a turn and scale 0.5 → 1 | reverse |
+| `draw` | revealed left to right | hidden right to left |
+
+`emphasis` is reserved; it plays from M3.
 
 ## Validation
 

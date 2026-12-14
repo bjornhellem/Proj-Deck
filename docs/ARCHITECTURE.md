@@ -18,7 +18,8 @@ The **document lives in Rust** (`deck-core`, compiled to WASM). It is the single
              ┌──────────────▼──────────────────────────────────┐
              │ packages/renderer: CanvasKit scene + DOM overlay │
              └─────────────────────────────────────────────────┘
-   packages/player = core-wasm + renderer + presenter (no editor UI)
+   packages/player = core-wasm + renderer + Presentation (no editor UI);
+                     the editor's Present mode uses the same Presentation
    packages/mcp    = core-wasm in Node + renderer (CanvasKit in Node) for PNGs
 ```
 
@@ -31,7 +32,7 @@ The **document lives in Rust** (`deck-core`, compiled to WASM). It is the single
 - **Undo/redo:** a stack of entries, each `{ops, inverses}`. Undo applies the inverses in reverse; redo re-applies the ops. A new edit clears redo.
 - **Transactions for gestures:** `begin()` … many `apply()` … `commit()` produces *one* undo entry. During a drag the editor sends an absolute `moveObject` per frame; the transaction coalesces ops on the same target, keeping the first inverse and the last forward op, so a 2-second drag is one small undo step.
 - **Geometry:** object box `(x, y, w, h)` is the unrotated rectangle, rotated by `rotation` degrees clockwise about its centre. The core computes world corners, axis-aligned bounds, hit tests (exact for rect/ellipse, rotated box for others in M1), resize with anchored opposite corner in rotated space, and snapping (slide edges/centre, other objects' edges/centres) returning both the snapped value and the guide lines to draw.
-- **Morph (M2):** matches objects by id between slide *n* and *n+1*, returns tracks of (from, to) props; interpolation of numbers and colours (in linear sRGB) is also in Rust so player and editor preview agree.
+- **Morph:** `morph_frame(from, to, p)` matches top-level objects by id and returns the objects to draw at progress `p`, with geometry, colours (mixed in linear light), radius, stroke width and image crop interpolated, and cross-fades where content differs. Easing curves live in Rust too; the renderer's TS copy is checked against them in a test.
 
 ## WASM boundary
 
@@ -43,6 +44,15 @@ Ops, change sets and snapshots cross as **JSON strings** (serde_json on the Rust
 - **View transform:** one 2D matrix (slide units → CSS px, × devicePixelRatio for the canvas). The DOM overlay applies the same matrix as a CSS `transform` on a container, and each `<video>`/`<iframe>` gets its own `translate/rotate` inside it, so the two layers cannot drift.
 - Editor chrome (selection boxes, handles, snap guides, marquee) is drawn by the renderer in a second pass on the same canvas, in screen space.
 - Fonts: loaded as font files into a CanvasKit `TypefaceFontProvider`; theme font names map to families. The repo bundles the variable versions of Inter (upright + italic) and Space Grotesk (SIL OFL); weights drive the `wght` axis. Unknown families fall back to Inter.
+
+## Media, assets and presenting
+
+- **Assets:** `Assets` (renderer) holds asset bytes in memory (from a `.deck`, or inserted in the editor) and resolves other paths against the deck's URL. `.deck` zips are read and written in TS without dependencies, using the platform's `CompressionStream("deflate-raw")`.
+- **Images** are decoded once into CanvasKit images with mipmaps (`ImageStore`) and drawn with crop and corner radius by CanvasKit.
+- **Video and embeds** live in `DomOverlay`: one container carries the view transform as CSS, and each element gets the same centre-rotate transform the canvas uses. The canvas and the overlay update in the same animation frame. Elements are keyed by id + source, so a video persists across a morph. Embeds are sandboxed iframes. Browsers don't tell the embedding page when a frame is refused, so the overlay checks reachability (a `no-cors` request), reads `X-Frame-Options` / CSP `frame-ancestors` when CORS allows, and falls back after a timeout. A fallback shows the `fallbackImage` and a link to open the page.
+- **Editor layers:** CanvasKit slide → DOM media → Canvas2D chrome (selection, handles, guides, outside-slide dimming), so handles stay above videos. The chrome canvas takes pointer input; in the editor, media elements are inert.
+- **Presentation** (`packages/player`): letterboxed canvas + overlay, keyboard/click navigation, a small phase machine (exit → transition → enter), and fullscreen. Before presenting it draws each slide and morph midpoint once off-screen so Skia compiles its GPU shaders up front, and during morphs text keeps its layout and scales (no re-layout per frame).
+- **Player bundle:** `pnpm build:player` produces `packages/player/dist/deck-player.js` plus assets, all loaded relative to the script, so the folder can be copied to any static host. `<deck-player src="talk.deck">` or `mountPlayer(el, { src })`.
 
 ## Editor (`packages/editor`)
 
@@ -60,7 +70,9 @@ React owns the chrome (slide list, property panel, toolbar). The canvas is **not
 2. **A slide's `transition` describes arriving at that slide** (PowerPoint convention): morph is set on the destination slide.
 3. **Group children use coordinates relative to the group's top-left.** Resizing a group rewrites its children's boxes (no hidden scale factor in the file). Group rotation/opacity apply to children.
 4. **Rotation is not normalised**, so morphing 0 → 360 spins a full turn, which is what an author typing 360 means.
-5. **Path hit-testing uses the rotated box in M1**; exact path hit-testing later.
+5. **Path hit-testing uses the rotated box**; exact path hit-testing later.
 6. Omitted `fill`/`stroke` means none; text defaults to `theme.fg`, `theme.body`, 32 units.
 7. **`duplicateSlide` keeps object ids**, so a duplicated slide morphs from its original. The editor gives *new* objects ids unused anywhere in the deck, so they never morph by accident.
 8. **An extra op, `updateSlide`** (background, notes), because the op list had no way to change those.
+9. **Morphs match top-level objects only.** A group morphs as a unit.
+10. **DOM media always draws above canvas content**, whatever the z-order says (a known limit of the overlay approach; see PROGRESS.md).
