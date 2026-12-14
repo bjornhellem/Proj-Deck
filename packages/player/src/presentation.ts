@@ -70,7 +70,9 @@ export class Presentation {
     const { ck, container } = o;
     this.index = Math.max(0, Math.min(o.start ?? 0, this.slides.length - 1));
     container.classList.add("deck-presentation");
-    Object.assign(container.style, { position: container.style.position || "relative", background: "#000", overflow: "hidden", outline: "none" });
+    // Needs to be a positioning context; keep any positioning the page gave it.
+    if (getComputedStyle(container).position === "static") container.style.position = "relative";
+    Object.assign(container.style, { background: "#000", overflow: "hidden", outline: "none" });
 
     this.stage = document.createElement("div");
     Object.assign(this.stage.style, { position: "absolute", overflow: "hidden" });
@@ -274,8 +276,27 @@ export class Presentation {
     this.raf = 0;
     const s = this.surface;
     if (!s) return;
+    if (!this.warm) {
+      // Shader warm-up can take a while on slow GPUs; don't let it eat into the
+      // running animation: shift the phase's start by the time it took.
+      const t0 = performance.now();
+      const c = s.getCanvas();
+      c.save();
+      c.scale(this.view.dpr * this.view.scale, this.view.dpr * this.view.scale);
+      this.warmUp(c);
+      c.restore();
+      s.flush();
+      const spent = performance.now() - t0;
+      if ("start" in this.phase) this.phase.start += spent;
+    }
     const now = performance.now();
-    if (this.phase.kind !== "idle" && this.lastFrameAt) this.track(this.perf.interval, now - this.lastFrameAt);
+    if (this.phase.kind !== "idle" && this.lastFrameAt) {
+      const gap = now - this.lastFrameAt;
+      this.track(this.perf.interval, gap);
+      // A long stall (e.g. the GPU compiling shaders) shouldn't make the animation
+      // jump ahead: pause its clock for the stall instead.
+      if (gap > 100 && "start" in this.phase) this.phase.start += gap - 1000 / 60;
+    }
     this.lastFrameAt = this.phase.kind === "idle" ? 0 : now;
     const deck = this.o.doc.deck();
     const slide = this.slides[this.index];
@@ -283,7 +304,6 @@ export class Presentation {
     const view = { scale: this.view.scale, ox: 0, oy: 0 };
     c.save();
     c.scale(this.view.dpr * this.view.scale, this.view.dpr * this.view.scale);
-    if (!this.warm) this.warmUp(c);
     let animating = true;
     const p = this.phase;
 

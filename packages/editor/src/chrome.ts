@@ -71,6 +71,8 @@ export class ChromePainter {
     g.rect(x0, y0, x1 - x0, y1 - y0);
     g.fill("evenodd");
 
+    if (store.showMorphs) this.morphs(g, store);
+
     const sel = store.selectedObjects;
     g.lineWidth = 1.5;
     g.strokeStyle = accent;
@@ -136,6 +138,60 @@ export class ChromePainter {
       g.strokeStyle = accent;
       g.strokeRect(Math.min(mx0, mx1), Math.min(my0, my1), Math.abs(mx1 - mx0), Math.abs(my1 - my0));
     }
+  }
+
+  /**
+   * Morph preview: objects that morph into the next slide get a violet dashed
+   * outline, plus a ghost of where they end up and an arrow between centres.
+   */
+  private morphs(g: CanvasRenderingContext2D, store: EditorStore) {
+    const target = store.morphTarget;
+    if (!target || store.textSession) return;
+    const v = store.view;
+    g.save();
+    g.strokeStyle = "#a678ff";
+    g.fillStyle = "#a678ff";
+    g.lineWidth = 1.5;
+    for (const id of target.ids) {
+      const a = store.object(id);
+      const b = target.slide.objects.find((o) => o.id === id);
+      if (!a || !b) continue;
+      g.setLineDash([6, 4]);
+      this.outline(g, a, v);
+      g.globalAlpha = 0.55;
+      g.setLineDash([2, 4]);
+      this.outline(g, b, v);
+      // Arrow from centre to centre (if the object moves noticeably).
+      const [ax, ay] = toScreen(v, a.x + a.w / 2, a.y + a.h / 2);
+      const [bx, by] = toScreen(v, b.x + b.w / 2, b.y + b.h / 2);
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len > 12) {
+        g.setLineDash([]);
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.lineTo(bx, by);
+        g.stroke();
+        const ang = Math.atan2(by - ay, bx - ax);
+        g.beginPath();
+        g.moveTo(bx, by);
+        g.lineTo(bx - 9 * Math.cos(ang - 0.4), by - 9 * Math.sin(ang - 0.4));
+        g.lineTo(bx - 9 * Math.cos(ang + 0.4), by - 9 * Math.sin(ang + 0.4));
+        g.closePath();
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      // Tag at the object's top-left corner.
+      const [tx, ty] = toScreen(v, ...boxPoint(a, 0, 0));
+      g.setLineDash([]);
+      g.font = "600 10px Inter, system-ui, sans-serif";
+      const label = `→ ${target.index + 1}`;
+      const w = g.measureText(label).width + 8;
+      g.fillRect(tx, ty - 15, w, 14);
+      g.fillStyle = "#fff";
+      g.fillText(label, tx + 4, ty - 4);
+      g.fillStyle = "#a678ff";
+    }
+    g.restore();
   }
 
   private outline(g: CanvasRenderingContext2D, o: SlideObject, v: View) {

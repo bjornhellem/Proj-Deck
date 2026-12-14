@@ -39,6 +39,8 @@ export class EditorStore {
   images: ImageStore;
   /** True while the presenter is open (the editor ignores keys). */
   presenting = false;
+  /** Show which objects morph into the next slide (and where they go). */
+  showMorphs = true;
   /** The open rich-text editing session, if any. */
   textSession: TextEditSession | null = null;
   /** Element the canvas lives in (the text editor is placed inside it). */
@@ -103,6 +105,15 @@ export class EditorStore {
 
   object(id: string): SlideObject | undefined {
     return this.slide.objects.find((o) => o.id === id);
+  }
+
+  /** The next slide if it arrives by morph, with the ids that morph into it. */
+  get morphTarget(): { slide: Slide; index: number; ids: string[] } | null {
+    const slides = this.doc.deck().slides;
+    const i = slides.findIndex((s) => s.id === this.slideId);
+    const next = slides[i + 1];
+    if (!next || next.transition?.type !== "morph") return null;
+    return { slide: next, index: i + 1, ids: this.doc.morphPairs(this.slideId, next.id) };
   }
 
   get selectedObjects(): SlideObject[] {

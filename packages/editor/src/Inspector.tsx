@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Easing, Op, Paragraph, Props as OpProps, Run, SlideObject, Theme } from "@deck/core-wasm";
 import { addAssetFile } from "./media";
 import { textFormat } from "./text/format";
+import { AnimationPanel } from "./AnimationPanel";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -63,7 +64,30 @@ function ColorField({ label, value, theme, onChange, allowNone = true }: { label
   );
 }
 
-export function Inspector({ store }: { store: EditorStore }) {
+/** The right-hand panel: Design (properties) and Animate tabs. */
+export function Inspector({ store, onPreview }: { store: EditorStore; onPreview: () => void }) {
+  const [tab, setTab] = useState<"design" | "animate">("design");
+  return (
+    <div className="inspector-wrap">
+      <div className="tabs" role="tablist">
+        {(["design", "animate"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
+            {t === "design" ? "Design" : "Animate"}
+          </button>
+        ))}
+      </div>
+      {tab === "design" ? (
+        <DesignInspector store={store} />
+      ) : (
+        <aside className="inspector">
+          <AnimationPanel store={store} onPreview={onPreview} />
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function DesignInspector({ store }: { store: EditorStore }) {
   const sel = store.selectedObjects;
   const theme = store.doc.deck().theme;
   if (sel.length === 1) return <ObjectInspector store={store} o={sel[0]} theme={theme} />;
@@ -111,6 +135,11 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
       {o.type === "path" && <Field label="Path (0–100 box)" type="text" value={o.d} onCommit={(d) => update({ d })} />}
       {(o.type === "image" || o.type === "video" || o.type === "embed") && <MediaInspector store={store} o={o} />}
       {o.type === "text" && <TextInspector store={store} id={o.id} theme={theme} />}
+      {store.morphTarget?.ids.includes(o.id) && (
+        <p className="hint morph-note" data-testid="morph-note">
+          Morphs into slide {store.morphTarget.index + 1} (same id there).
+        </p>
+      )}
       <div className="checks">
         <label>
           <input type="checkbox" checked={!!o.locked} onChange={(e) => update({ locked: e.target.checked || null })} /> Locked

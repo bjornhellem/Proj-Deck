@@ -5,6 +5,7 @@ import { Inspector } from "./Inspector";
 import { Presenter } from "./Presenter";
 import { SlideList } from "./SlideList";
 import { insertEmbed, insertFiles } from "./media";
+import { previewSlide } from "./preview";
 import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import * as cmd from "./commands";
@@ -155,6 +156,18 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         </div>
         <div className="group right">
           <button className="primary" onClick={present} title={`Present from this slide (F5 or ${MOD}Enter)`} data-testid="present">Present</button>
+          <button
+            className={`toggle ${store.showMorphs ? "on" : ""}`}
+            onClick={() => {
+              store.showMorphs = !store.showMorphs;
+              store.invalidate();
+              store.emit();
+            }}
+            title="Show objects that morph into the next slide"
+            data-testid="toggle-morphs"
+          >
+            Morphs
+          </button>
           <button onClick={() => store.setView(store.view, true)} title="Zoom to fit">Fit</button>
           <span className="zoom">{Math.round(store.view.scale * 100)}%</span>
         </div>
@@ -162,7 +175,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       <main className="workspace">
         <SlideList store={store} ck={ck} fonts={fonts} />
         <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} onDropFiles={dropMedia} />
-        <Inspector store={store} />
+        <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} />
       </main>
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
       {store.error && (
