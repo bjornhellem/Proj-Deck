@@ -20,7 +20,9 @@ export function loadNodeRuntime(): Promise<NodeRuntime> {
     initCoreSync(readFileSync(new URL("../../core-wasm/pkg/deck_core_bg.wasm", import.meta.url)));
     const require = createRequire(import.meta.url);
     const ck = await CanvasKitInit({ locateFile: (f: string) => require.resolve(`canvaskit-wasm/bin/${f}`) });
-    const fonts = await loadFonts(ck, bundledFonts, async (url) => {
+    // The renderer's font files, located from here (works from src/ and from the dist/ bundle).
+    const sources = bundledFonts.map((f) => ({ ...f, url: new URL(`../../renderer/fonts/${f.url.split("/").pop()}`, import.meta.url).href }));
+    const fonts = await loadFonts(ck, sources, async (url) => {
       const b = await readFile(url.startsWith("file:") ? fileURLToPath(url) : url);
       return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
     });
