@@ -209,9 +209,18 @@ export function startLiveServer(session: DeckSession, port: number): Promise<{ s
     const origin = req.headers.origin;
     if (origin && LOCAL_ORIGIN.test(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") {
+      // CORS preflight (the editor sends If-None-Match).
+      res.writeHead(204, { "Access-Control-Allow-Methods": "GET", "Access-Control-Allow-Headers": "If-None-Match, If-Modified-Since", "Access-Control-Max-Age": "600" });
+      return res.end();
+    }
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname === "/deck") {
       await session.refresh();
+      if (req.headers["if-none-match"] === `"${session.rev}"`) {
+        res.writeHead(304, { ETag: `"${session.rev}"`, "Access-Control-Expose-Headers": "ETag" });
+        return res.end();
+      }
       res.writeHead(200, {
         "Content-Type": session.kind === "deck" ? "application/zip" : "application/json",
         "Cache-Control": "no-store",

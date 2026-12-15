@@ -11,12 +11,15 @@
     "build": "pnpm --filter @deck/editor build",
     "test": "vitest run",
     "test:rust": "cargo test",
-    "test:e2e": "pnpm build:player && playwright test --trace off",
+    "test:e2e": "pnpm build:player && pnpm build:mcp && playwright test --trace off",
     "typecheck": "tsc -p tsconfig.json",
     "build:player": "node scripts/pack-deck.mjs schema/examples/demo.deck.json packages/player/public/demo.deck && pnpm --filter @deck/player build",
-    "pack": "node scripts/pack-deck.mjs"
+    "pack": "node scripts/pack-deck.mjs",
+    "build:mcp": "pnpm --filter @deck/mcp build",
+    "mcp": "node packages/mcp/dist/server.js"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "ajv": "8.20.0",

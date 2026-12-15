@@ -73,6 +73,11 @@ describe("MCP server", () => {
       const res = await fetch(`http://127.0.0.1:${port}/deck`, { headers: { Origin: "http://localhost:5173" } });
       expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
       expect(JSON.parse(await res.text()).format).toBe("deck/0.1");
+      const pre = await fetch(`http://127.0.0.1:${port}/deck`, { method: "OPTIONS", headers: { Origin: "http://localhost:5173", "Access-Control-Request-Headers": "if-none-match" } });
+      expect(pre.status).toBe(204);
+      expect(pre.headers.get("access-control-allow-headers")).toMatch(/If-None-Match/);
+      const again = await fetch(`http://127.0.0.1:${port}/deck`, { headers: { "If-None-Match": res.headers.get("etag")! } });
+      expect(again.status).toBe(304);
       const foreign = await fetch(`http://127.0.0.1:${port}/deck`, { headers: { Origin: "https://evil.example" } });
       expect(foreign.headers.get("access-control-allow-origin")).toBe(null);
 

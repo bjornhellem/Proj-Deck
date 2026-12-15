@@ -4,6 +4,7 @@ import { DeckDocument, initCore, readDeckBytes, referencedAssets } from "@deck/c
 import { Assets, bundledFonts, loadCanvasKit, loadFonts } from "@deck/renderer";
 import { App } from "./App";
 import { demoAssetUrls, demoDeck, stressDeck } from "./samples";
+import { startLive } from "./live";
 import { EditorStore } from "./store";
 import "./styles.css";
 
@@ -11,6 +12,9 @@ interface Initial {
   json: string;
   name: string;
   assets: Assets;
+  /** Where it came from, for live reload (?deck=<url>). */
+  url?: string;
+  bytes?: Uint8Array;
 }
 
 /** Which deck to start with: ?deck=<url of .deck or deck.json>, ?stress=<n>, or the bundled demo. */
@@ -21,8 +25,17 @@ async function initialDeck(): Promise<Initial> {
     const abs = new URL(url, location.href).href;
     const r = await fetch(abs);
     if (!r.ok) throw new Error(`couldn't load ${url}: ${r.status}`);
-    const pkg = await readDeckBytes(new Uint8Array(await r.arrayBuffer()));
-    return { json: pkg.json, name: abs.split("/").pop() || "deck.json", assets: new Assets(pkg.assets, abs) };
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const pkg = await readDeckBytes(bytes);
+    // deck-mcp serves the file at /deck; show the real file name if it tells us.
+    let name = abs.split("/").pop() || "deck.json";
+    try {
+      const info = await (await fetch(new URL("./", abs))).json();
+      if (typeof info.file === "string") name = info.file.split(/[\\/]/).pop();
+    } catch {
+      // not deck-mcp
+    }
+    return { json: pkg.json, name, assets: new Assets(pkg.assets, abs), url: abs, bytes };
   }
   const n = Number(q.get("stress"));
   if (n > 0) return { json: stressDeck(n), name: `stress-${n}.deck.json`, assets: new Assets() };
@@ -54,6 +67,8 @@ async function main() {
     const store = new EditorStore(DeckDocument.load(deck.json), deck.name, ck, deck.assets);
     // Handle for debugging and end-to-end tests.
     (window as unknown as { __deck: EditorStore }).__deck = store;
+    // Follow changes to a deck loaded from a URL (e.g. an agent editing via deck-mcp).
+    if (deck.url && deck.bytes && new URLSearchParams(location.search).get("live") !== "0") startLive(store, { url: deck.url }, deck.bytes);
     root.render(<App store={store} ck={ck} fonts={fonts} />);
   } catch (e) {
     root.render(<pre className="fatal">Failed to start: {String(e)}</pre>);

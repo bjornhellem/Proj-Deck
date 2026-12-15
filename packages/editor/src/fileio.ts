@@ -4,6 +4,7 @@
 // otherwise <input type=file> and a download.
 import { DeckDocument, DeckError, isRelativeAsset, packDeck, readDeckBytes, referencedAssets } from "@deck/core-wasm";
 import { Assets } from "@deck/renderer";
+import { startLive } from "./live";
 import type { EditorStore } from "./store";
 
 type Picker = {
@@ -38,7 +39,9 @@ export async function openWithPicker(store: EditorStore): Promise<boolean> {
   try {
     const [handle] = await w.showOpenFilePicker({ types: OPEN_TYPES });
     const file = await handle.getFile();
-    await loadBytes(store, new Uint8Array(await file.arrayBuffer()), file.name, handle);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Watch the file, so edits made by others (e.g. an AI agent) show up live.
+    if (await loadBytes(store, bytes, file.name, handle)) startLive(store, { handle }, bytes);
   } catch (e) {
     if ((e as DOMException).name !== "AbortError") store.showError(String(e));
   }
@@ -86,6 +89,7 @@ export async function save(store: EditorStore, saveAs = false): Promise<void> {
       download(data, name, pack ? "application/zip" : "application/json");
     }
     store.fileName = name;
+    store.live?.known(typeof data === "string" ? new TextEncoder().encode(data) : data);
     store.markSaved();
   } catch (e) {
     if ((e as DOMException).name !== "AbortError") store.showError(`Save failed: ${e}`);

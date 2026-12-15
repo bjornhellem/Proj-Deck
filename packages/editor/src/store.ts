@@ -33,6 +33,12 @@ export class EditorStore {
   fileHandle: FileSystemFileHandle | null = null;
   savedRev = 0;
   error: string | null = null;
+  /** Short informational message (e.g. "Updated from disk"). */
+  notice: string | null = null;
+  /** A newer version of the file arrived while there were unsaved local changes. */
+  conflict: { apply: () => void } | null = null;
+  /** Watches the file for changes made elsewhere (see live.ts). */
+  live: import("./live").LiveHandle | null = null;
   /** Asset files (from a .deck, or inserted) and where to find the rest. */
   assets: Assets;
   /** Decoded images, shared by the canvas and thumbnails. */
@@ -54,6 +60,7 @@ export class EditorStore {
   private listeners = new Set<() => void>();
   private invalidators = new Set<() => void>();
   private errorTimer: ReturnType<typeof setTimeout> | undefined;
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(doc: DeckDocument, fileName: string, ck: CanvasKit, assets: Assets = new Assets()) {
     this.doc = doc;
@@ -201,6 +208,9 @@ export class EditorStore {
 
   /** Replaces the whole document (open file). */
   load(doc: DeckDocument, fileName: string, handle: FileSystemFileHandle | null = null, assets: Assets = new Assets()): void {
+    this.live?.stop();
+    this.live = null;
+    this.conflict = null;
     this.endTextEdit();
     this.doc.free();
     this.doc = doc;
@@ -216,6 +226,40 @@ export class EditorStore {
     this.fit = true;
     this.markAllThumbs();
     this.invalidate();
+    this.emit();
+  }
+
+  /**
+   * Swaps in a newer version of the same file (live reload), keeping the
+   * current slide, selection and view where they still exist. Undo history
+   * restarts from the new version.
+   */
+  replaceFromDisk(doc: DeckDocument, assets: Assets): void {
+    this.endTextEdit();
+    const slideId = this.slideId;
+    this.doc.free();
+    this.doc = doc;
+    this.assets.dispose();
+    this.assets = assets;
+    this.images.clear();
+    this.images.assets = assets;
+    this.savedRev = doc.rev;
+    this.conflict = null;
+    const slides = doc.deck().slides;
+    if (slides.some((s) => s.id === slideId)) this.slideId = slideId;
+    this.repairSelection();
+    this.markAllThumbs();
+    this.invalidate();
+    this.showNotice("Updated from disk");
+  }
+
+  showNotice(message: string): void {
+    this.notice = message;
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => {
+      this.notice = null;
+      this.emit();
+    }, 2500);
     this.emit();
   }
 

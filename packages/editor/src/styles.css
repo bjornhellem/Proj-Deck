@@ -130,3 +130,8 @@ button.wide { width: 100%; padding: 7px; }
 .canvas-wrap .preview { position: absolute; inset: 0; z-index: 5; background: #000; cursor: pointer; }
 .morph-note { color: #b897ff; }
 .panel-error { color: #ff9aa8; }
+.toast.info { background: #1d3a5c; border-color: #2f6db3; }
+.banner {
+  position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 10px; align-items: center;
+  background: #4a3a12; border: 1px solid #9c7a1c; padding: 8px 12px; border-radius: 8px;
+}

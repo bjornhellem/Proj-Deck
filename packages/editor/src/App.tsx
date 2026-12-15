@@ -183,6 +183,25 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         </ErrorBoundary>
       </main>
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
+      {store.conflict && (
+        <div className="banner" role="alert" data-testid="conflict">
+          The file changed on disk, but you have unsaved changes here.
+          <button onClick={() => store.conflict?.apply()}>Load the new version</button>
+          <button
+            onClick={() => {
+              store.conflict = null;
+              store.emit();
+            }}
+          >
+            Keep mine
+          </button>
+        </div>
+      )}
+      {store.notice && !store.error && (
+        <div className="toast info" role="status" data-testid="notice">
+          {store.notice}
+        </div>
+      )}
       {store.error && (
         <div className="toast" role="alert" data-testid="error">
           {store.error}
