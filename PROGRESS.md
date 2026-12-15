@@ -1,55 +1,59 @@
 # Progress
 
-## Status: M3 complete, awaiting review (branch `m3-text-animation`, based on `m2-media-present`)
+## Status: M4 complete (all four milestones built), awaiting review. Branch `m4-mcp`, stacked on `m3-text-animation` ← `m2-media-present` ← `m1-core-editor`.
 
-### M3 scope check
-All verified by Playwright tests in `e2e/m3.spec.ts` (12 end-to-end tests pass across M1–M3):
-- **Rich text editing:** a ProseMirror overlay while editing, CanvasKit rendering otherwise. Fonts, size, weight, italic, underline, colour, alignment, bullets and numbering, indent levels and line height.
-  - The test edits the title in place, styling one word and adding a numbered list with a nested item, then checks the saved runs and paragraphs.
-  - The box grows to fit, and a single undo reverts the whole editing session.
-  - New text boxes open for typing; formatting with no text selected applies to the whole box.
-- **Animation panel:** enter, emphasis and exit effects with delay, duration and easing, plus build-order lists (reorder, Sequence, Together).
-  - **Preview slide** plays the previous slide into this one, with the transition and animations, using the real presenter over the canvas.
-  - The panel says when an animation will be skipped because the object morphs.
-- **Morph preview:** objects that morph into the next slide get violet outlines and an "→ n" tag, plus a dashed ghost of where they land with an arrow. It can be turned off with the **Morphs** toggle, and the inspector notes "Morphs into slide n".
+### M4 "done when" check
+**"Claude, connected over MCP, can build a three-slide deck with a morph transition from a one-sentence request."**
+- **Verified here:** `e2e/m4.spec.ts` starts the real `deck-mcp` server over stdio (as an MCP client does) and plays the conversation an agent would have for "Make a three-slide deck introducing Project Tide, with morph transitions":
+  - it reads the guide and the deck, then builds slide 1;
+  - it makes a typo, gets a precise error back (`opIndex` 1, unknown id "wavee"), and fixes it;
+  - it duplicates and reshapes slides 2 and 3 with morph transitions, and renders all three slides to PNG.
+  - Meanwhile the editor, opened on the live URL, follows every change, asks before overwriting an unsaved local edit, and presents the result with the morphs interpolating.
+  - `packages/mcp/test/server.test.ts` covers the same flow at protocol level, plus resources, undo and the live endpoint.
+- **Not verified here:** an actual Claude model driving the server. I can't attach a new MCP server to my own session, so the "agent" in the test is scripted. Please run the real check: `pnpm build:mcp`, then `claude mcp add deck -- node "$PWD/packages/mcp/dist/server.js" "$HOME/talk.deck"`, then `pnpm dev`, open the live URL (see `docs/MCP.md`), and ask Claude for a deck.
 
-### Done in M3
-- **Renderer:**
-  - bullets (•/◦/▪ by level, or numbers with restarts) and hanging indents, from shared rules (`renderer/src/paragraph.ts`) used by both the canvas and the editor;
-  - empty lines keep their style's height;
-  - emphasis animations (transient: fade, rise, pop, spin, draw), composed into the enter phase.
-- **Editor, text:**
-  - `text/schema.ts`, `convert.ts` (lossless, unit-tested), `session.ts` (in-place editing, live `setText` inside one transaction, auto-grow) and `format.ts` (one formatting API for selection or whole box);
-  - shortcuts: Ctrl/Cmd+B/I/U, Ctrl/Cmd+Shift+7/8, Tab/Shift+Tab, Enter continues lists (and ends them on an empty item), Esc.
-- **Editor, panels:**
-  - Design/Animate tabs, `AnimationPanel.tsx`, `preview.ts`, morph preview in `chrome.ts`;
-  - error boundaries so a panel error can't take down the canvas.
-- **Presenter fixes found while testing:**
-  - it keeps its container's own positioning;
-  - a long frame stall (e.g. the GPU compiling shaders on first use) pauses the animation clock instead of skipping the animation;
-  - shader warm-up time no longer counts against the first transition.
+### Done in M4
+- **`packages/mcp`:**
+  - `DeckSession` creates, opens, applies (atomic save after each batch), undoes, picks up external edits, adds assets, and renders PNGs with CanvasKit in Node (pixel-tested);
+  - MCP tools `get_deck`, `get_slide`, `list_objects`, `apply_ops`, `render_slide_png`, plus `undo`, `add_asset`, `get_guide`; docs as resources;
+  - server instructions and a guide that teach the morph workflow;
+  - a localhost-only HTTP endpoint (`/deck` with ETag and conditional GET, server-sent `/events`, CORS for localhost origins only);
+  - a Node bundle via `vite build --ssr`.
+- **Editor live reload:**
+  - server-sent events from deck-mcp; `If-None-Match` polling for any other URL; modification-time polling for files opened with the file picker;
+  - keeps the current slide, selection and zoom;
+  - ignores bytes it already has (including its own saves);
+  - with unsaved local changes it shows a banner (load the new version / keep mine) instead of overwriting.
+- **Docs:** `docs/MCP.md` (setup for Claude Code and Claude Desktop, live view, tools), README section, architecture.
 
-### Decisions made during M3 (easy to revisit)
-- **Each run property is its own ProseMirror mark** (font, size, weight, colour, italic, underline), matching the format one-to-one.
-- **Text edits apply to the document live** (inside one transaction), not only on exit. Other views stay current, and undo treats the session as one step.
-- **Text boxes grow to fit while typing** but never shrink automatically.
-- **Formatting with no text selected** applies to the whole box (PowerPoint-like).
-- **Build order is carried by `delay`.** The format has no order field. Moving an item swaps start times with its neighbour; with equal start times, the item that should come second is delayed by 0.1 s.
-- **Emphasis plays during the enter phase**, timed from the slide's arrival, including on objects that arrived by morph.
-- **Indent step = 1.4 × the paragraph's base size** (its first run's size).
+### Decisions made during M4 (easy to revisit)
+- **One deck file per server process**, given as the argument and created if missing (blank 1600×900 deck with the demo theme).
+- **Every successful `apply_ops` saves immediately.** `undo` undoes one batch and saves.
+- **Slides can be referenced by id or 1-based number** in tool arguments.
+- **Extra tools beyond the brief:** `undo`, `add_asset`, `get_guide` (small, and they make agents noticeably more effective).
+- **The live view is served by the MCP server itself** (default port 4310), bound to 127.0.0.1 and readable only from localhost pages.
+- **Reloading from disk restarts the editor's undo history** from the new version; there is no merging (last writer wins, with a prompt when you have unsaved edits).
 
 ### Dependencies
-- **Added in M3:** `prosemirror-model`, `prosemirror-state`, `prosemirror-view`, `prosemirror-commands`, `prosemirror-keymap`, `prosemirror-history` (the core ProseMirror packages; you chose ProseMirror).
-- **Still awaiting your confirmation from M1:** `@types/react`, `@types/react-dom`, `@types/node`, `@vitejs/plugin-react`.
+- **Added in M4:** `@modelcontextprotocol/sdk` 1.32.2 (the official MCP SDK; also a root dev dependency for the e2e test) and `zod` 4.6.7 (the SDK uses it for tool input schemas).
+- **Earlier ones still awaiting your confirmation:** `@types/react`, `@types/react-dom`, `@types/node`, `@vitejs/plugin-react` (M1); ProseMirror was confirmed for M3.
+
+### Test totals
+28 Rust tests, 26 Vitest tests, 13 Playwright end-to-end tests (one or more per milestone), schema validation of the examples, typecheck, rustfmt and clippy. All are in the CI workflow, which hasn't run on GitHub yet because no pull request has been opened.
 
 ## Known issues / notes
-- **While editing, text is laid out by the browser, not CanvasKit.** Same fonts, sizes and indents, but line breaks can differ in rare cases (e.g. justified text). They match in all the test cases.
-- **Copy/paste into the text editor** keeps our own styles; pasting from other apps brings plain text with bold/italic/underline only.
-- **Carried over from M2:**
-  - DOM media always draws above canvas content;
+- **`deck-mcp` must run from the repo checkout** (it loads the core WASM, CanvasKit and fonts from sibling packages). Publishing it as a standalone npm package would mean copying those files into its `dist/`.
+- **The PNG renderer can't show live media:** videos appear as their poster, embeds as their fallback image (or a placeholder).
+- **Carried over:**
+  - DOM media draws above canvas content;
   - embed-refusal detection is best-effort;
-  - under SwiftShader a black rectangle can appear near playing video (canvas pixels verified correct);
-  - full-window presenting runs at ~40 fps here only because this container has no GPU.
+  - editing text uses the browser's layout while the box is open;
+  - presenter smoothness measured here only under software GL (~40 fps full-window; 60 fps at a quarter of the pixels). Please check on real hardware.
 
-## Next: M4 (AI interface)
-`packages/mcp`: an MCP server with `get_deck`, `get_slide`, `list_objects`, `apply_ops`, `render_slide_png`; the editor live-reloads when the file changes on disk.
+## Out of scope (per the brief), possible next steps
+Real-time collaboration (ops are serialisable and absolute, ready for a CRDT layer), PowerPoint import/export, PDF/video export, comments, Electron packaging, mobile layouts. Smaller follow-ups noted along the way:
+- exact path hit-testing;
+- canvas layers so media can sit between shapes;
+- smaller WASM builds;
+- a true stroke-tracing "draw" animation;
+- merging live reloads instead of replacing.

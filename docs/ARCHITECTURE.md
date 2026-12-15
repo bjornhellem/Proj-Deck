@@ -20,7 +20,8 @@ The **document lives in Rust** (`deck-core`, compiled to WASM). It is the single
              └─────────────────────────────────────────────────┘
    packages/player = core-wasm + renderer + Presentation (no editor UI);
                      the editor's Present mode uses the same Presentation
-   packages/mcp    = core-wasm in Node + renderer (CanvasKit in Node) for PNGs
+   packages/mcp    = core-wasm + renderer in Node (CanvasKit renders PNGs) behind an
+                     MCP stdio server, plus a localhost HTTP/SSE feed for live view
 ```
 
 ## Core (`crates/deck-core`)
@@ -68,6 +69,15 @@ The canvas renders text with CanvasKit. While a text box is being edited, a **Pr
 - **Shared layout:** bullet labels and hanging indents come from the renderer's shared rules (`paragraph.ts`), applied as decorations, so editing and rendering agree.
 - **Undo:** each edit is written back as a `setText` op inside a transaction opened when editing starts. Canvas, thumbnails and other views stay live, and the whole session is one undo step. Inside the session, ProseMirror's own history handles Ctrl/Cmd+Z.
 - **Formatting:** the inspector acts on the selection while editing, and on the whole box otherwise (`text/format.ts`).
+
+## AI interface (`packages/mcp`)
+
+`DeckSession` holds one deck file:
+- it applies op batches through the same core, saving after each (atomic write: temp file + rename);
+- it re-reads the file when someone else changed it;
+- it renders slides to PNG with the same `SlideRenderer` on a CPU CanvasKit surface.
+
+`server.ts` exposes the session as MCP tools over stdio (the official TypeScript SDK) and runs a localhost-only HTTP endpoint (`/deck`, server-sent `/events`). The editor uses that endpoint to follow changes live. The bundle (`vite build --ssr`) inlines our workspace packages and keeps the SDK, zod and CanvasKit as dependencies. See [MCP.md](MCP.md).
 
 ## Files and versioning
 

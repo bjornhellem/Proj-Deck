@@ -4,6 +4,7 @@ An AI-native presentation format and editor. Slides are readable JSON, every edi
 
 - Format: [docs/FORMAT.md](docs/FORMAT.md) · schema: [schema/deck.schema.json](schema/deck.schema.json)
 - Operations: [docs/OPERATIONS.md](docs/OPERATIONS.md)
+- AI interface (MCP server): [docs/MCP.md](docs/MCP.md)
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · status: [PROGRESS.md](PROGRESS.md)
 
 ## Run it
@@ -36,6 +37,16 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |
 
+## Let an AI edit a deck
+
+```sh
+pnpm build:mcp
+claude mcp add deck -- node "$PWD/packages/mcp/dist/server.js" "$HOME/talk.deck"
+pnpm dev   # then open http://localhost:5173/?deck=http%3A%2F%2F127.0.0.1%3A4310%2Fdeck to watch live
+```
+
+Ask Claude for a deck ("Make a three-slide deck introducing our project, with morph transitions"), and watch it appear in the editor. Details, Claude Desktop setup and the tool list: [docs/MCP.md](docs/MCP.md).
+
 ## Player
 
 A standalone, presenter-only bundle for web pages:
@@ -56,10 +67,10 @@ Or from script: `import { mountPlayer } from "./deck-player.js"; mountPlayer(ele
 
 ```sh
 cargo test                # core: ops, inverses, undo/redo, geometry, docs examples
-pnpm test                 # Vitest: TS wrapper + Rust output validated against the schema
+pnpm test                 # Vitest: TS wrapper, schema agreement, zip, text conversion, MCP server
 pnpm validate:examples    # example decks against the JSON Schema
-pnpm test:e2e             # Playwright (builds the player first): editing, perf, presenting with morphs,
-                          # video, embed fallbacks, .deck save/open, the player on a static server
+pnpm test:e2e             # Playwright (builds player + MCP server first): editing, perf, presenting,
+                          # media, .deck files, player, rich text, animation panel, an agent over MCP
 ```
 
 After changing the schema run `pnpm gen:types`.
