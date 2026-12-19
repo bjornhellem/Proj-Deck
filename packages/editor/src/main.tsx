@@ -3,6 +3,7 @@ import canvasKitWasm from "canvaskit-wasm/bin/canvaskit.wasm?url";
 import { DeckDocument, initCore, readDeckBytes, referencedAssets } from "@deck/core-wasm";
 import { Assets, bundledFonts, loadCanvasKit, loadFonts } from "@deck/renderer";
 import { App } from "./App";
+import { startAutosave } from "./autosave";
 import { demoAssetUrls, demoDeck, stressDeck, treeDeck } from "./samples";
 import { startLive } from "./live";
 import { EditorStore } from "./store";
@@ -70,6 +71,8 @@ async function main() {
     (window as unknown as { __deck: EditorStore }).__deck = store;
     // Follow changes to a deck loaded from a URL (e.g. an agent editing via deck-mcp).
     if (deck.url && deck.bytes && new URLSearchParams(location.search).get("live") !== "0") startLive(store, { url: deck.url }, deck.bytes);
+    // Keep a copy of unsaved work in the browser, for recovery after a crash.
+    startAutosave(store);
     root.render(<App store={store} ck={ck} fonts={fonts} />);
   } catch (e) {
     root.render(<pre className="fatal">Failed to start: {String(e)}</pre>);

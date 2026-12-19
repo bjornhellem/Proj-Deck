@@ -12,6 +12,7 @@ import { openFile, openWithPicker, save } from "./fileio";
 import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
 import { remoteOf } from "./github";
 import { exportHtml } from "./htmlexport";
+import { findRecoverable, recover, remove, type Recoverable } from "./autosave";
 import * as cmd from "./commands";
 import type { EditorStore } from "./store";
 
@@ -25,6 +26,10 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   const mediaInput = useRef<HTMLInputElement>(null);
   const [presenting, setPresenting] = useState(false);
   const [github, setGitHub] = useState<GitHubMode | null>(null);
+  // Unsaved work left by a tab that crashed or was closed, offered one at a time.
+  const [recoverable, setRecoverable] = useState<Recoverable[]>([]);
+  useEffect(() => void findRecoverable().then(setRecoverable), []);
+  const nextRecoverable = () => setRecoverable((r) => r.slice(1));
   const present = useCallback(() => {
     store.presenting = true;
     setPresenting(true);
@@ -222,6 +227,30 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       </main>
       {github && <GitHubDialog store={store} mode={github} onMode={setGitHub} onClose={() => setGitHub(null)} />}
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
+      {recoverable[0] && (
+        <div className="banner" role="alert" data-testid="recovery">
+          Unsaved work from {new Date(recoverable[0].savedAt).toLocaleString()} was found: <b>{recoverable[0].fileName}</b> ({recoverable[0].slides} slides).
+          <button
+            className="primary"
+            onClick={async () => {
+              if (store.dirty && !window.confirm("Replace the deck that's open now (it has unsaved changes)?")) return;
+              await recover(store, recoverable[0]).catch((e) => store.showError(`Couldn't recover: ${e}`));
+              nextRecoverable();
+            }}
+            data-testid="recover"
+          >
+            Recover
+          </button>
+          <button
+            onClick={async () => {
+              await remove(recoverable[0].id).catch(() => {});
+              nextRecoverable();
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      )}
       {store.conflict && (
         <div className="banner" role="alert" data-testid="conflict">
           The file changed on disk, but you have unsaved changes here.
