@@ -161,6 +161,9 @@ Run:
 ### `embed`
 `url` (required, http/https): live web content in an iframe. `fallbackImage`: shown (with a link) if the page refuses to be embedded.
 
+### `table`
+`rows` (required): cell text, row by row, at most 200 × 30. `header` (default `true`) tints and bolds the first row. `fontSize` (default 28), `textColor` (default `theme.fg`), `fill` (header colour, default a tint of `theme.accent`), `stroke` / `strokeWidth` (grid lines), `radius` (frame corners). Rows and columns are equal; numbers are right-aligned. `source` names the CSV file the rows came from (a deck asset such as `assets/sales.csv`): the rows are always stored in the deck, so it presents and exports offline, and the editor refreshes them from the file when the deck is opened.
+
 ### `group`
 `children` (required, at least one): objects positioned **relative to the group's top-left corner**. The group's rotation and opacity apply to its children; `w`/`h` is the group's frame. Resizing a group rewrites its children's boxes (there is no hidden scale factor in the file).
 

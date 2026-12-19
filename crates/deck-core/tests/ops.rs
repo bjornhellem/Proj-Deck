@@ -637,5 +637,4 @@ fn tables_roundtrip_and_validate() {
         )]);
         assert!(r.is_err(), "should fail: {bad}");
     }
-
 }
