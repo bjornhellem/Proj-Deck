@@ -190,6 +190,18 @@ export async function listDecks(cfg: GitHubConfig, folder = cfg.folder): Promise
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Who last changed a deck (its folder or file), and when; null if unknown. */
+export async function lastChange(cfg: GitHubConfig, d: RemoteDeck): Promise<{ name: string; date: string } | null> {
+  const where = d.path.endsWith("/deck.json") ? d.path.slice(0, -"/deck.json".length) : d.path;
+  try {
+    const commits = await api<{ commit: { author: { name: string; date: string } } }[]>(cfg, `${repoPath(cfg)}/commits?path=${encodeURIComponent(where)}&sha=${encodeURIComponent(cfg.branch)}&per_page=1`);
+    const a = commits[0]?.commit.author;
+    return a ? { name: a.name, date: a.date } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where a deck opened from (or saved to) GitHub lives, and the deck.json blob we last saw there. */
 interface Remote {
   cfg: GitHubConfig;

@@ -1,6 +1,6 @@
 // The GitHub settings page, the "open from GitHub" list and "save to GitHub".
 import { useEffect, useState } from "react";
-import { type GitHubConfig, serverInfo, listDecks, loadConfig, normalise, openDeck, type RemoteDeck, remoteOf, saveConfig, saveDeck, testConnection } from "./github";
+import { type GitHubConfig, serverInfo, lastChange, listDecks, loadConfig, normalise, openDeck, type RemoteDeck, remoteOf, saveConfig, saveDeck, testConnection } from "./github";
 import type { EditorStore } from "./store";
 
 export type GitHubMode = "settings" | "open" | "save";
@@ -121,8 +121,17 @@ function OpenList({ store, onDone, onSettings }: { store: EditorStore; onDone: (
   const [decks, setDecks] = useState<RemoteDeck[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Who changed each deck last, filled in as the answers arrive.
+  const [changes, setChanges] = useState<Record<string, { name: string; date: string }>>({});
   useEffect(() => {
-    if (cfg) listDecks(cfg).then(setDecks, (e) => setError(e instanceof Error ? e.message : String(e)));
+    if (cfg)
+      listDecks(cfg).then(
+        (list) => {
+          setDecks(list);
+          for (const d of list.slice(0, 50)) void lastChange(cfg, d).then((c) => c && setChanges((m) => ({ ...m, [d.path]: c })));
+        },
+        (e) => setError(e instanceof Error ? e.message : String(e)),
+      );
   }, []);
   if (!cfg) return <NotSetUp onSettings={onSettings} onDone={onDone} />;
   const open = async (d: RemoteDeck) => {
@@ -146,6 +155,11 @@ function OpenList({ store, onDone, onSettings }: { store: EditorStore; onDone: (
             <li key={d.path}>
               <button disabled={busy} onClick={() => void open(d)} title={d.path}>
                 {d.name}
+                {changes[d.path] && (
+                  <small className="last-change">
+                    {changes[d.path].name} · {new Date(changes[d.path].date).toLocaleString()}
+                  </small>
+                )}
               </button>
             </li>
           ))}

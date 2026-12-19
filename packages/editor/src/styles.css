@@ -176,3 +176,4 @@ button.wide { width: 100%; padding: 7px; }
 .theme-card:hover:not(:disabled) { filter: brightness(1.08); }
 .theme-accent { position: absolute; left: 10px; bottom: 10px; width: 36px; height: 6px; border-radius: 3px; }
 .templates { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.deck-list .last-change { float: right; color: var(--muted); font-size: 11px; margin-left: 12px; }
