@@ -9,6 +9,8 @@ import { insertEmbed, insertFiles } from "./media";
 import { previewSlide } from "./preview";
 import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
+import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
+import { remoteOf } from "./github";
 import * as cmd from "./commands";
 import type { EditorStore } from "./store";
 
@@ -21,6 +23,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   const fileInput = useRef<HTMLInputElement>(null);
   const mediaInput = useRef<HTMLInputElement>(null);
   const [presenting, setPresenting] = useState(false);
+  const [github, setGitHub] = useState<GitHubMode | null>(null);
   const present = useCallback(() => {
     store.presenting = true;
     setPresenting(true);
@@ -43,7 +46,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (store.presenting) return; // the presenter handles keys
+      if (store.presenting || document.querySelector(".modal")) return; // the presenter or a dialog handles keys
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable]")) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -130,6 +133,9 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         <div className="group">
           <button onClick={open} title={`Open (${MOD}O)`} data-testid="open">Open</button>
           <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
+          <button onClick={() => setGitHub("open")} title="Open a presentation from your GitHub repository" data-testid="gh-open">Open from GitHub</button>
+          <button onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to your GitHub repository"} data-testid="gh-save">Save to GitHub</button>
+          <button onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">GitHub…</button>
           <span className="file-name" data-testid="file-name">
             {store.fileName}
             {store.dirty ? " •" : ""}
@@ -212,6 +218,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} families={[...fonts.families]} />
         </ErrorBoundary>
       </main>
+      {github && <GitHubDialog store={store} mode={github} onMode={setGitHub} onClose={() => setGitHub(null)} />}
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
       {store.conflict && (
         <div className="banner" role="alert" data-testid="conflict">

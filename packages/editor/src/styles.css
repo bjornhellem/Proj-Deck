@@ -144,3 +144,17 @@ button.wide { width: 100%; padding: 7px; }
 .theme-row .field { flex: 1; margin: 0; }
 .theme-row select { flex: 1; min-width: 0; }
 .theme-row input[type="color"] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
+
+/* Dialogs (GitHub settings, open, save) */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.modal h3 { margin: 0 0 8px; font-size: 16px; }
+.modal input:not([type="checkbox"]), .modal select { width: 100%; box-sizing: border-box; }
+.modal .check { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 6px 0 10px; }
+.modal-actions { margin: 14px 0 0; align-items: center; }
+.modal-actions .spacer { flex: 1; }
+.status { font-size: 13px; padding: 8px 10px; border-radius: 6px; }
+.status.ok { background: rgba(60, 180, 110, 0.15); }
+.status.bad { background: rgba(230, 70, 70, 0.18); }
+.deck-list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
+.deck-list button { width: 100%; text-align: left; }

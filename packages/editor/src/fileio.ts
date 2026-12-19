@@ -5,6 +5,7 @@
 import { DeckDocument, DeckError, isRelativeAsset, packDeck, readDeckBytes, referencedAssets } from "@deck/core-wasm";
 import { Assets } from "@deck/renderer";
 import { startLive } from "./live";
+import { remoteOf, saveDeck } from "./github";
 import type { EditorStore } from "./store";
 
 type Picker = {
@@ -62,6 +63,8 @@ function packageName(name: string): string {
 }
 
 export async function save(store: EditorStore, saveAs = false): Promise<void> {
+  // A deck opened from (or saved to) GitHub saves back there; Save As writes a local file.
+  if (!saveAs && remoteOf(store)) return void (await saveDeck(store, null));
   const json = store.doc.toJson();
   const pack = needsPackage(store);
   let name = store.fileName;

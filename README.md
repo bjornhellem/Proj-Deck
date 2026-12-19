@@ -38,6 +38,14 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |
 
+## Store presentations on GitHub
+
+**GitHub…** in the toolbar opens the settings: owner, repository, branch, folder, and a fine-grained personal access token limited to that repository with *Contents: read and write* (kept only in this browser; untick "Remember" to keep it for the tab only). **Test connection** checks access. Then:
+
+- **Save to GitHub** commits the deck as `<folder>/<name>/deck.json` with its media in `<name>/assets/`, as plain files Git can diff. Only changed files are uploaded, media the deck no longer uses are removed, and each save is one commit. Once a deck is on GitHub, Ctrl/Cmd+S saves back there (Save As still writes a local file).
+- **Open from GitHub** lists the decks in the folder (deck folders, plus bare `.json` and `.deck` files).
+- If the deck was changed on GitHub after you opened it, the save is refused instead of overwriting; open it again or save under another name.
+
 ## Let an AI edit a deck
 
 ```sh
