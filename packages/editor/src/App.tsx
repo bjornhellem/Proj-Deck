@@ -4,6 +4,7 @@ import { CanvasView } from "./CanvasView";
 import { Inspector } from "./Inspector";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Presenter } from "./Presenter";
+import { openSpeakerWindow } from "./SpeakerView";
 import { SlideList } from "./SlideList";
 import { insertEmbed, insertFiles } from "./media";
 import { previewSlide } from "./preview";
@@ -49,10 +50,17 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
     const n = refreshTables(store);
     if (n) store.showNotice(`Updated ${n} table${n > 1 ? "s" : ""} from ${n > 1 ? "their" : "its"} CSV file.`);
   }, [store, openedDoc]);
-  const present = useCallback(() => {
-    store.presenting = true;
-    setPresenting(true);
-  }, [store]);
+  // The speaker window must be opened by the click itself, or the browser blocks it.
+  const [speakerWindow, setSpeakerWindow] = useState<Window | null>(null);
+  const present = useCallback(
+    (withNotes = false) => {
+      setSpeakerWindow(withNotes ? openSpeakerWindow() : null);
+      if (withNotes) window.focus();
+      store.presenting = true;
+      setPresenting(true);
+    },
+    [store],
+  );
   const stopPresenting = useCallback(() => {
     store.presenting = false;
     setPresenting(false);
@@ -228,7 +236,8 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => cmd.deleteSelection(store)} disabled={!sel.length} title="Delete (Del)">Delete</button>
         </div>
         <div className="group right">
-          <button className="primary" onClick={present} title={`Present from this slide (F5 or ${MOD}Enter)`} data-testid="present">Present</button>
+          <button className="primary" onClick={() => present()} title={`Present from this slide (F5 or ${MOD}Enter)`} data-testid="present">Present</button>
+          <button onClick={() => present(true)} title="Present with a speaker view in a second window: notes, next slide and a timer (S while presenting)" data-testid="present-notes">With notes</button>
           <button
             className={`toggle ${store.showMorphs ? "on" : ""}`}
             onClick={() => {
@@ -258,7 +267,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       {account && user && <AccountDialog user={user} onClose={() => setAccount(false)} onChange={setUser} />}
       {newOpen && <NewDialog store={store} onClose={() => setNewOpen(false)} />}
       {github && <GitHubDialog store={store} mode={github} onMode={setGitHub} onClose={() => setGitHub(null)} />}
-      {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
+      {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} speakerWindow={speakerWindow} />}
       {recoverable[0] && (
         <div className="banner" role="alert" data-testid="recovery">
           Unsaved work from {new Date(recoverable[0].savedAt).toLocaleString()} was found: <b>{recoverable[0].fileName}</b> ({recoverable[0].slides} slides).

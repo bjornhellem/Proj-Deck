@@ -1,61 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Surface } from "canvaskit-wasm";
-import { SlideRenderer, type CanvasKit, type Fonts, type ImageStore } from "@deck/renderer";
+import type { CanvasKit, Fonts } from "@deck/renderer";
+import { THUMB_W, Thumbnailer } from "./thumbnails";
 import { buildTree } from "@deck/player";
 import { addSlide, deleteSlide, duplicateSlide, indentSlide } from "./commands";
 import type { EditorStore } from "./store";
 
-const THUMB_W = 192;
 /** Tree navigation: indent per level in the slide list. */
 const INDENT = 14;
-
-/** Renders thumbnails on one shared CPU surface and copies the pixels into small 2D canvases. */
-class Thumbnailer {
-  private surface: Surface | null = null;
-  private renderer: SlideRenderer;
-  private size = { w: 0, h: 0 };
-  constructor(
-    private ck: CanvasKit,
-    fonts: Fonts,
-    images: ImageStore,
-  ) {
-    this.renderer = new SlideRenderer(ck, fonts, images);
-  }
-
-  render(store: EditorStore, slideId: string, target: HTMLCanvasElement) {
-    const deck = store.doc.deck();
-    const slide = store.doc.slide(slideId);
-    if (!slide) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.round(THUMB_W * dpr);
-    const h = Math.round((THUMB_W * deck.size.h * dpr) / deck.size.w);
-    if (!this.surface || this.size.w !== w || this.size.h !== h) {
-      this.surface?.delete();
-      this.surface = this.ck.MakeSurface(w, h);
-      this.size = { w, h };
-    }
-    const s = this.surface!;
-    const c = s.getCanvas();
-    c.save();
-    c.scale(w / deck.size.w, h / deck.size.h);
-    // No DOM here: show video posters and embed fallback images instead.
-    this.renderer.drawSlide(c, deck, slide, { media: "poster" });
-    c.restore();
-    s.flush();
-    const img = s.makeImageSnapshot();
-    const px = img.readPixels(0, 0, { width: w, height: h, colorType: this.ck.ColorType.RGBA_8888, alphaType: this.ck.AlphaType.Unpremul, colorSpace: this.ck.ColorSpace.SRGB });
-    img.delete();
-    if (!px) return;
-    target.width = w;
-    target.height = h;
-    target.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0);
-  }
-
-  dispose() {
-    this.renderer.dispose();
-    this.surface?.delete();
-  }
-}
 
 interface Props {
   store: EditorStore;

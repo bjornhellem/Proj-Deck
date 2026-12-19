@@ -55,6 +55,10 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 
 A deck can be a map instead of a line: cover on top, agenda under it, topics under the agenda, details under each topic. In the editor, **Indent →** makes the current slide a sub-slide of the one above it (or pick **Sits under** in the slide panel), and the **Agenda** tick box marks the slide the A key returns to. When presenting, ↓ goes into a topic, ↑ back out, ← → between topics, **A** to the agenda and Home to the cover, and the camera flies across the map between slides. Space, PageDown and clicks still walk through everything in order. Try it with `?sample=tree`. Details: [docs/FORMAT.md](docs/FORMAT.md#tree-navigation).
 
+## Present with notes
+
+**With notes** (next to Present) opens a **speaker view** in a second window: the current slide, what's next (in a tree deck, where each arrow leads), your speaker notes in large type, a timer and the clock. Put the editor window on the projector and press **F** for fullscreen; keep the speaker view on your laptop. Keys work in both windows: arrows and Space to move, **B** / **W** to blank the screen black or white, **T** / **R** to pause or reset the timer, **+** / **−** for the notes size, Esc to end. While presenting, **S** opens the speaker view at any time. Write notes in the slide panel. Spec: [docs/specs/presenter-view.md](docs/specs/presenter-view.md).
+
 ## Company server
 
 For a whole company: run `packages/server` and everyone opens one address, signs in with a code sent to their work email (allowed domains only), and opens and saves decks in one company GitHub repository. Nobody needs a GitHub account; each change is a commit with the person's name. Setup: [packages/server/README.md](packages/server/README.md).

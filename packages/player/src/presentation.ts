@@ -31,6 +31,8 @@ export interface PresentationOptions {
   /** Called on Escape or when fullscreen is left. */
   onExit?: () => void;
   onSlideChange?: (index: number) => void;
+  /** Called when the screen is blanked or shown again (B / W keys). */
+  onBlank?: (colour: "black" | "white" | null) => void;
   embedTimeout?: number;
   /**
    * "webgl" (default) or "software". Software rendering is slower but avoids
@@ -275,10 +277,42 @@ export class Presentation {
 
   // ------------------------------------------------------------ internals
 
+  /** Handles a key as if pressed on the presentation (used by the speaker view's window). */
+  handleKey(e: KeyboardEvent): void {
+    this.onKey(e);
+  }
+
+  /** The screen is blanked (B for black, W for white), e.g. to take the audience's eyes off it. */
+  get blanked(): "black" | "white" | null {
+    return this.blank;
+  }
+  private blank: "black" | "white" | null = null;
+  private blankEl: HTMLDivElement | null = null;
+
+  /** Blanks the screen black or white, or (same colour again, or null) shows the slide again. */
+  setBlank(colour: "black" | "white" | null): void {
+    this.blank = colour === this.blank ? null : colour;
+    if (!this.blank) {
+      this.blankEl?.remove();
+      this.blankEl = null;
+    } else {
+      this.blankEl ??= Object.assign(document.createElement("div"), { className: "deck-blank" });
+      Object.assign(this.blankEl.style, { position: "absolute", inset: "0", zIndex: "10", background: this.blank === "black" ? "#000" : "#fff" });
+      this.o.container.appendChild(this.blankEl);
+    }
+    this.o.onBlank?.(this.blank);
+  }
+
   private onKey(e: KeyboardEvent) {
     // Listening on the whole page: leave typing in the page's own fields alone.
     if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
     const k = e.key;
+    // While blanked, any other key just brings the slide back (as in PowerPoint).
+    if (this.blank && !["b", "B", ".", "w", "W", ","].includes(k) && !["Shift", "Control", "Alt", "Meta"].includes(k)) {
+      this.setBlank(null);
+      e.preventDefault();
+      return;
+    }
     const tree = this.tree.active;
     const moves: Record<string, Move> = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right", a: "agenda", A: "agenda", Home: "home" };
     if (tree && moves[k] && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -291,6 +325,8 @@ export class Presentation {
     else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p"].includes(k)) this.prev();
     else if (k === "Home") this.goto(0);
     else if (k === "End") this.goto(this.slides.length - 1);
+    else if (k === "b" || k === "B" || k === ".") this.setBlank("black");
+    else if (k === "w" || k === "W" || k === ",") this.setBlank("white");
     else if (k === "Escape") this.o.onExit?.();
     else return;
     e.preventDefault();
