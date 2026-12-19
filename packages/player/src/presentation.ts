@@ -12,10 +12,13 @@
 // topics under that). Arrows move around the map (Down into a topic, Up back out, Left/Right
 // between siblings), A returns to the agenda, and every move flies the camera across the map
 // instead of swapping pictures. Space, PageDown and clicks still step through in deck order.
+// A navigation overlay (navhud.ts) shows where each arrow leads, a mini-map and the agenda's
+// topics; number keys fly to a topic, M cycles the overlay between auto, always and off.
 import type { Surface } from "canvaskit-wasm";
 import { referencedAssets, type DeckDocument, type Slide, type SlideObject } from "@deck/core-wasm";
 import { DomOverlay, IDENTITY, ImageStore, SlideRenderer, ease, phaseFx, phaseLength, resolveColor, type Assets, type CanvasKit, type Fonts, type Fx } from "@deck/renderer";
 import { buildTree, cameraPath, target, travelEase, travelTime, type CameraPath, type Move, type SlideTree } from "./tree";
+import { NavHud } from "./navhud";
 
 export interface PresentationOptions {
   ck: CanvasKit;
@@ -39,6 +42,8 @@ export interface PresentationOptions {
    * GPU compositing problems; WebGL falls back to software if unavailable.
    */
   renderer?: "webgl" | "software";
+  /** Tree navigation: show the overlay with arrow cues, mini-map and agenda topics (default true). */
+  navigationHud?: boolean;
 }
 
 type Phase =
@@ -85,6 +90,8 @@ export class Presentation {
   /** Slides shown so far: revisiting one (e.g. the agenda) shows it fully built. */
   private visited = new Set<number>();
   private treeCache: { rev: number; tree: SlideTree } | null = null;
+  /** Tree navigation overlay (null when turned off in the options). */
+  readonly hud: NavHud | null;
 
   constructor(private o: PresentationOptions) {
     const { ck, container } = o;
@@ -128,6 +135,10 @@ export class Presentation {
     };
     document.addEventListener("fullscreenchange", onFs);
     this.cleanup.push(() => document.removeEventListener("fullscreenchange", onFs));
+    this.hud = o.navigationHud === false ? null : new NavHud(container, (i) => this.flyTo(i));
+    const onMouse = () => this.phase.kind === "idle" && this.hud?.poke();
+    container.addEventListener("mousemove", onMouse);
+    this.cleanup.push(() => container.removeEventListener("mousemove", onMouse));
 
     this.layout();
     this.startEnter(new Set());
@@ -211,6 +222,13 @@ export class Presentation {
     return true;
   }
 
+  /** Goes to any slide: in a tree deck the camera flies there, otherwise it jumps. */
+  flyTo(i: number): void {
+    if (!this.tree.active) return this.goto(i);
+    if (this.phase.kind !== "idle") this.finish();
+    if (i !== this.index && i >= 0 && i < this.slides.length) this.travel(i, false);
+  }
+
   state(): PresentationState {
     const now = performance.now();
     const p = this.phase;
@@ -259,6 +277,12 @@ export class Presentation {
     this.index = n;
     this.setPhase({ kind: "idle" });
     if (changed) this.o.onSlideChange?.(n);
+    this.arrived();
+  }
+
+  private arrived() {
+    const deck = this.o.doc.deck();
+    this.hud?.arrive({ tree: this.tree, slides: deck.slides, index: this.index, visited: this.visited, size: deck.size });
   }
 
   dispose(): void {
@@ -268,6 +292,7 @@ export class Presentation {
     this.ro.disconnect();
     this.cleanup.forEach((f) => f());
     this.overlay.dispose();
+    this.hud?.dispose();
     this.renderer.dispose();
     this.images.clear();
     this.surface?.delete();
@@ -315,7 +340,12 @@ export class Presentation {
     }
     const tree = this.tree.active;
     const moves: Record<string, Move> = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right", a: "agenda", A: "agenda", Home: "home" };
-    if (tree && moves[k] && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    // At a slide with topics under it, 1–9 fly straight to one.
+    const topic = tree && plain && /^[1-9]$/.test(k) ? this.tree.children[this.index][Number(k) - 1] : undefined;
+    if (topic !== undefined) this.flyTo(topic);
+    else if (tree && plain && (k === "m" || k === "M") && this.hud) this.hud.cycle();
+    else if (tree && moves[k] && plain) {
       // Left/Right past the last sibling carry on in deck order, so no key is ever a dead end.
       if (!this.move(moves[k])) {
         if (k === "ArrowRight") this.next();
@@ -350,6 +380,7 @@ export class Presentation {
     this.o.onSlideChange?.(to);
     // Linear decks replay enter animations as before; tree decks only on a first visit.
     const play = enter && !(this.tree.active && this.visited.has(to));
+    this.hud?.hide();
     // In a tree deck every move flies across the map, except a morph between neighbours.
     if (this.tree.active && !this.usesMorph(from, to) && from !== to) {
       const path = cameraPath(this.camera(from), this.camera(to));
@@ -370,6 +401,7 @@ export class Presentation {
   private startEnter(morphed: Set<string>, play = true) {
     const slide = this.slides[this.index];
     this.visited.add(this.index);
+    this.arrived();
     const length = play ? phaseLength(slide, "enter", (o) => !morphed.has(o.id)) : 0;
     this.setPhase(length > 0 ? { kind: "enter", start: performance.now(), length, skip: morphed } : { kind: "idle" });
   }
@@ -559,10 +591,11 @@ export class Presentation {
       if (p < 0 || (!visible(i) && !visible(p))) return;
       const a = tree.pos[p];
       const z = tree.pos[i];
-      const path = new ck.Path();
       const midY = (a.y + h + z.y) / 2;
-      path.moveTo(a.x + w / 2, a.y + h);
-      path.cubicTo(a.x + w / 2, midY, z.x + w / 2, midY, z.x + w / 2, z.y);
+      const b = new ck.PathBuilder();
+      b.moveTo(a.x + w / 2, a.y + h);
+      b.cubicTo(a.x + w / 2, midY, z.x + w / 2, midY, z.x + w / 2, z.y);
+      const path = b.detachAndDelete();
       c.drawPath(path, line);
       path.delete();
     });

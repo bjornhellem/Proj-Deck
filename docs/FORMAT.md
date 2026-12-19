@@ -62,12 +62,16 @@ Instead of one long line, a deck can be a map: a cover on top, an agenda under i
 | ↑ | its parent (back out) |
 | ← → | the previous / next sibling; past the last one, the previous / next slide in deck order |
 | A | the agenda: the slide with `agenda: true`, otherwise the highest slide with two or more children |
+| 1–9 | the slide's first, second, … child (at the agenda: straight to a topic) |
+| M | the navigation overlay: shown on each move → always shown → hidden |
 | Home | the first top-level slide |
 | Space, PageDown, click / PageUp, Backspace | next / previous in deck order, so a clicker still walks through everything |
 
 The deck's `navigation` field picks the style explicitly: `"classic"` presents one slide after another and ignores parents (keep the structure, present it like PowerPoint), `"tree"` uses the map. Without it, a deck with parents uses the tree.
 
 Every move flies a camera across the map: all slides sit on it like an org chart (children below their parent, siblings side by side, linked by lines), and the camera pulls back as it travels and settles on the destination, so you can skip topics without hiding slides. A `morph` transition still plays when moving to the very next slide in deck order. Enter animations play on a slide's first visit; coming back (to the agenda, say) shows it fully built.
+
+While presenting, an overlay shows where each arrow leads, labelled with the title of the slide it goes to (← → that carry on in deck order say "previous" / "next"), and a mini-map of the deck with the current slide and those already shown. It appears on arriving at a slide and when the mouse moves, then fades; at the agenda it stays, as one panel with ← ↑ → and the topics numbered for the 1–9 keys. Its cues, topics and map can be clicked. Players embedding the deck can turn it off with the `navigationHud: false` option.
 
 Keep children after their parent in deck order (the editor's **Indent →** does this). A parent that doesn't exist, or comes later, just makes the slide top level, so deleting or moving slides never breaks a deck. Example: [`schema/examples/tree.deck.json`](../schema/examples/tree.deck.json).
 

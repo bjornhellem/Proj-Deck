@@ -7,6 +7,7 @@ import * as cmd from "./commands";
 import { THEME_PRESETS, withPreset } from "./themes";
 import { parseCsv, refreshTables, toCsv } from "./csv";
 import type { EditorStore } from "./store";
+import { buildTree, exits, slideTitle } from "@deck/player";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
@@ -293,25 +294,12 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
           </select>
         </label>
       )}
-      <SlideTreeFields store={store} />
+      <NavigationFields store={store} />
       <AmbientFields store={store} theme={theme} />
       <SoundFields store={store} />
       <label className="field">
         <span>Speaker notes</span>
         <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (s.notes ?? "") && store.apply({ op: "updateSlide", id: s.id, props: { notes: notes || null } })} />
-      </label>
-      <label className="field">
-        <span>Navigation when presenting</span>
-        <select
-          value={store.doc.deck().navigation ?? ""}
-          onChange={(e) => store.apply({ op: "setNavigation", navigation: (e.target.value || null) as "classic" | "tree" | null })}
-          data-testid="deck-navigation"
-          title="Classic: one slide after another. Tree: a map of topics (Indent slides to build it), arrows to move, A for the agenda."
-        >
-          <option value="">Automatic (tree if slides are indented)</option>
-          <option value="classic">Classic: one slide after another</option>
-          <option value="tree">Tree: a map of topics</option>
-        </select>
       </label>
       <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
@@ -417,49 +405,111 @@ function SoundFields({ store }: { store: EditorStore }) {
 }
 
 /**
- * Tree navigation: which slide this one sits under, and whether it's the agenda (the A key).
- * A deck with no parents presents in a straight line, as before.
+ * Tree navigation, in one place: how the deck presents, where this slide sits in the map, and
+ * where each arrow key leads from here when presenting (click one to go there). A deck with no
+ * sub-slides presents in a straight line, as before.
  */
-function SlideTreeFields({ store }: { store: EditorStore }) {
-  const slides = store.doc.deck().slides;
+function NavigationFields({ store }: { store: EditorStore }) {
+  const deck = store.doc.deck();
+  const slides = deck.slides;
   const i = slides.findIndex((s) => s.id === store.slideId);
   const s = slides[i];
-  const label = (j: number) => {
-    const t = slides[j].objects.find((o) => o.type === "text");
-    const words = t && t.type === "text" ? t.text.flatMap((p) => p.runs.map((r) => r.text)).join(" ").trim() : "";
-    return `${j + 1}${words ? ` · ${words.slice(0, 28)}${words.length > 28 ? "…" : ""}` : ""}`;
-  };
+  const tree = buildTree(slides, deck.size);
+  if (deck.navigation) tree.active = deck.navigation === "tree";
+  const name = (j: number) => `${j + 1} · ${slideTitle(slides, j, 26)}`;
+  const go = (j: number | null) => j !== null && store.setSlide(slides[j].id);
+  const e = exits(tree, i);
+  const kids = tree.children[i];
+  const role =
+    i === tree.agenda && kids.length
+      ? `Agenda, with ${kids.length} topic${kids.length > 1 ? "s" : ""} under it`
+      : tree.parent[i] < 0
+        ? kids.length
+          ? `Top level, ${kids.length} slide${kids.length > 1 ? "s" : ""} under it`
+          : "Top level"
+        : `Under ${name(tree.parent[i])}${kids.length ? `, ${kids.length} under it` : ""}`;
+  const cell = (dir: string, arrow: string, to: number | null, note?: string) => (
+    <button className={`compass-cell ${dir}`} disabled={to === null} onClick={() => go(to)} title={to === null ? "Nowhere to go" : `Go to ${name(to)}`} data-testid={`exit-${dir}`}>
+      <span className="arrow">{arrow}</span>
+      <span className="to">{to === null ? "—" : slideTitle(slides, to, 18)}</span>
+      {note && to !== null && <span className="note">{note}</span>}
+    </button>
+  );
   return (
-    <div className="grid2">
+    <section className="nav-section" data-testid="nav-section">
+      <h4>Navigation</h4>
       <label className="field">
-        <span>Sits under (tree)</span>
-        <select value={s.parent ?? ""} onChange={(e) => store.apply({ op: "updateSlide", id: s.id, props: { parent: e.target.value || null } })} data-testid="prop-parent">
-          <option value="">— top level —</option>
+        <span>When presenting</span>
+        <select
+          value={deck.navigation ?? ""}
+          onChange={(ev) => store.apply({ op: "setNavigation", navigation: (ev.target.value || null) as "classic" | "tree" | null })}
+          data-testid="deck-navigation"
+          title="Classic: one slide after another. Tree: a map of topics (indent slides to build it), arrows to move, A for the agenda."
+        >
+          <option value="">Automatic</option>
+          <option value="classic">Classic: one after another</option>
+          <option value="tree">Tree: a map of topics</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>Sits under</span>
+        <select value={s.parent ?? ""} onChange={(ev) => store.apply({ op: "updateSlide", id: s.id, props: { parent: ev.target.value || null } })} data-testid="prop-parent">
+          <option value="">Nothing (top level)</option>
           {slides.slice(0, i).map((p, j) => (
             <option key={p.id} value={p.id}>
-              Slide {label(j)}
+              {"\u2003".repeat(Math.min(tree.depth[j], 4))}
+              {name(j)}
             </option>
           ))}
         </select>
       </label>
-      <label className="field check-field" title="When presenting, the A key flies back to this slide">
-        <span>Agenda</span>
-        <span>
-          <input
-            type="checkbox"
-            checked={!!s.agenda}
-            onChange={(e) => {
-              // Only one agenda: clear it elsewhere in the same undo step.
-              const ops: Op[] = slides.filter((x) => x.agenda && x.id !== s.id).map((x) => ({ op: "updateSlide", id: x.id, props: { agenda: null } }) as Op);
-              ops.push({ op: "updateSlide", id: s.id, props: { agenda: e.target.checked || null } });
-              store.apply(ops);
-            }}
-            data-testid="prop-agenda"
-          />{" "}
-          A key returns here
-        </span>
+      <div className="row tight">
+        <button onClick={() => cmd.indentSlide(store, -1)} disabled={tree.parent[i] < 0} title="Move this slide up a level">
+          ← Out a level
+        </button>
+        <button onClick={() => cmd.indentSlide(store, 1)} disabled={i === 0} title="Put this slide under the slide above it">
+          Under previous →
+        </button>
+      </div>
+      <label className="check" title="When presenting, the A key flies back to this slide">
+        <input
+          type="checkbox"
+          checked={!!s.agenda}
+          onChange={(ev) => {
+            // Only one agenda: clear it elsewhere in the same undo step.
+            const ops: Op[] = slides.filter((x) => x.agenda && x.id !== s.id).map((x) => ({ op: "updateSlide", id: x.id, props: { agenda: null } }) as Op);
+            ops.push({ op: "updateSlide", id: s.id, props: { agenda: ev.target.checked || null } });
+            store.apply(ops);
+          }}
+          data-testid="prop-agenda"
+        />
+        Agenda (the A key returns here)
       </label>
-    </div>
+      {tree.active ? (
+        <>
+          <p className="nav-role" data-testid="nav-role">
+            {role}
+          </p>
+          <div className="field">
+            <span>From this slide, when presenting</span>
+            <div className="compass" data-testid="nav-compass">
+              {cell("up", "↑", e.up)}
+              {cell("left", "←", e.left, e.leftInOrder ? "previous" : undefined)}
+              <div className="compass-here" title={name(i)}>
+                {i + 1}
+              </div>
+              {cell("right", "→", e.right, e.rightInOrder ? "next" : undefined)}
+              {cell("down", "↓", e.down, kids.length > 1 ? `1 of ${kids.length}` : undefined)}
+            </div>
+          </div>
+          <p className="hint">
+            A: {i === tree.agenda ? "this slide" : name(tree.agenda)}. {kids.length > 1 ? `Keys 1–${Math.min(9, kids.length)} jump to the slides under this one. ` : ""}Space and clicks go through every slide in list order.
+          </p>
+        </>
+      ) : (
+        <p className="hint">This deck presents one slide after another. To make a map of topics, put slides under others (→ in the slide list); the presenter then moves with the arrow keys.</p>
+      )}
+    </section>
   );
 }
 

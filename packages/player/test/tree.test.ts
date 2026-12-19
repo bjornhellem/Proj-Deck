@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Slide } from "@deck/core-wasm";
-import { buildTree, cameraPath, target, travelTime, type Move } from "../src/tree";
+import { buildTree, cameraPath, exits, slideTitle, target, travelTime, type Move } from "../src/tree";
 
 const SIZE = { w: 1600, h: 900 };
 const example = JSON.parse(readFileSync(new URL("../../../schema/examples/tree.deck.json", import.meta.url), "utf8")) as { slides: Slide[] };
@@ -30,6 +30,27 @@ describe("tree navigation", () => {
     expect(go("t2a", "home")).toBe("cover");
     expect(go("cover", "right")).toBe("end");
     expect(go("t3", "down")).toBe(null);
+  });
+
+  it("knows where every arrow leads, carrying on in deck order past the last sibling", () => {
+    const at = (id: string) => {
+      const e = exits(tree, ids.indexOf(id));
+      const name = (i: number | null) => (i === null ? null : ids[i]);
+      return { up: name(e.up), down: name(e.down), left: name(e.left), right: name(e.right), leftInOrder: e.leftInOrder, rightInOrder: e.rightInOrder };
+    };
+    expect(at("agenda")).toEqual({ up: "cover", down: "t1", left: "cover", right: "t1", leftInOrder: true, rightInOrder: true });
+    expect(at("t2")).toEqual({ up: "agenda", down: "t2a", left: "t1", right: "t3", leftInOrder: false, rightInOrder: false });
+    expect(at("t1b")).toEqual({ up: "t1", down: null, left: "t1a", right: "t2", leftInOrder: false, rightInOrder: true });
+    expect(at("end")).toEqual({ up: null, down: null, left: "cover", right: null, leftInOrder: false, rightInOrder: false });
+  });
+
+  it("names slides by their first text", () => {
+    expect(slideTitle(example.slides, ids.indexOf("agenda"))).toBe("Agenda");
+    expect(slideTitle([{ id: "x", objects: [] }], 0)).toBe("Slide 1");
+    expect(slideTitle(example.slides, ids.indexOf("t1"), 8)).toBe("Where w…");
+    // The biggest text wins over a small breadcrumb above it; words beat a big section number.
+    const big = (text: string, size: number) => ({ id: `t${size}`, type: "text" as const, x: 0, y: 0, w: 100, h: 50, text: [{ runs: [{ text, size }] }] });
+    expect(slideTitle([{ id: "s", objects: [big("Agenda › 01", 20), big("01", 200), big("Why local", 80)] }], 0)).toBe("Why local");
   });
 
   it("ignores parents that are missing, later, or itself", () => {

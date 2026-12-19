@@ -82,6 +82,60 @@ export function target(tree: SlideTree, from: number, move: Move): number | null
   }
 }
 
+/** Where each arrow key leads from a slide when presenting (null: nowhere). */
+export interface Exits {
+  up: number | null;
+  down: number | null;
+  left: number | null;
+  right: number | null;
+  /** Left/Right have no sibling that way and carry on in deck order instead. */
+  leftInOrder: boolean;
+  rightInOrder: boolean;
+}
+
+/**
+ * The presenter's arrow keys from slide `from`: the tree moves, with Left/Right carrying on in
+ * deck order past the first / last sibling, so no key is a dead end. The presenter, its
+ * navigation overlay, the speaker view and the editor all read this, so they always agree.
+ */
+export function exits(tree: SlideTree, from: number): Exits {
+  const count = tree.parent.length;
+  const left = target(tree, from, "left");
+  const right = target(tree, from, "right");
+  return {
+    up: target(tree, from, "up"),
+    down: target(tree, from, "down"),
+    left: left ?? (from > 0 ? from - 1 : null),
+    right: right ?? (from < count - 1 ? from + 1 : null),
+    leftInOrder: left === null && from > 0,
+    rightInOrder: right === null && from < count - 1,
+  };
+}
+
+/**
+ * A short name for a slide: the words of its biggest text (the title, not a small label or
+ * breadcrumb above it; the first one wins a tie), preferring words over bare numbers, or
+ * "Slide n". Text inside groups counts too.
+ */
+export function slideTitle(slides: Slide[], i: number, max = 32): string {
+  let best: { size: number; words: string } | null = null;
+  const visit = (objects: Slide["objects"]) => {
+    for (const o of objects) {
+      if (o.type === "group") visit(o.children);
+      if (o.type !== "text" || o.hidden) continue;
+      const words = o.text.flatMap((p) => p.runs.map((r) => r.text)).join(" ").replace(/\s+/g, " ").trim();
+      const size = Math.max(0, ...o.text.flatMap((p) => p.runs.map((r) => r.size ?? 32)));
+      // Words beat bare numbers ("01" on a section slide is decoration, its title is the name).
+      const rank = size + (/\p{L}/u.test(words) ? 10000 : 0);
+      if (words && (!best || rank > best.size)) best = { size: rank, words };
+    }
+  };
+  visit(slides[i]?.objects ?? []);
+  const words = (best as { words: string } | null)?.words ?? "";
+  if (!words) return `Slide ${i + 1}`;
+  return words.length > max ? `${words.slice(0, max - 1).trimEnd()}…` : words;
+}
+
 /**
  * A smooth zoom-and-pan between two views (van Wijk & Nuij, "Smooth and efficient zooming and
  * panning", 2003): the camera pulls back as it travels and settles in, which reads as moving

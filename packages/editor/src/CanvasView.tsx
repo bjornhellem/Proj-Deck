@@ -77,7 +77,7 @@ export function CanvasView({ store, ck, fonts, interactionRef, onDropFiles }: Pr
 
       // 1. Slide.
       const c = surface.getCanvas();
-      c.clear(ck.Color4f(0.13, 0.15, 0.17, 1));
+      c.clear(ck.TRANSPARENT); // the app's glass backdrop shows around the slide
       c.save();
       c.scale(size.dpr, size.dpr);
       c.translate(v.ox, v.oy);

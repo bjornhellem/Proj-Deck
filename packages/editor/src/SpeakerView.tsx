@@ -7,7 +7,7 @@
 // its document, so it shares the deck, fonts and renderer: no second copy of the engine.
 import { useEffect, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { buildTree, target, type Move, type Presentation } from "@deck/player";
+import { buildTree, exits, type Presentation } from "@deck/player";
 import type { CanvasKit, Fonts } from "@deck/renderer";
 import type { EditorStore } from "./store";
 import { Thumbnailer } from "./thumbnails";
@@ -69,7 +69,7 @@ interface ViewProps {
   win: Window;
 }
 
-const ARROWS: { move: Move; label: string }[] = [
+const ARROWS: { move: "down" | "right" | "left" | "up"; label: string }[] = [
   { move: "down", label: "↓" },
   { move: "right", label: "→" },
   { move: "left", label: "←" },
@@ -89,7 +89,8 @@ function View({ store, ck, fonts, presentation, state, win }: ViewProps) {
   // What comes next: the next slide in order, or in a tree deck, where each arrow leads.
   const ahead: { label: string; index: number }[] = tree.active
     ? ARROWS.flatMap(({ move, label }) => {
-        const t = target(tree, state.index, move);
+        // Same rules as the presenter: Left/Right carry on in deck order past the last sibling.
+        const t = exits(tree, state.index)[move];
         return t === null ? [] : [{ label, index: t }];
       })
     : state.index + 1 < slides.length

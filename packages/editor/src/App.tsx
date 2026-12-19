@@ -162,7 +162,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
 
   const sel = store.selectedObjects;
   return (
-    <div className="app">
+    <div className={`app ${presenting ? "presenting" : ""}`}>
       <header className="toolbar">
         <div className="group">
           <Menu label="File" testId="file-menu">
