@@ -38,6 +38,13 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |
 
+## New, themes, autosave, export
+
+- **New…** starts a presentation from a layout (Blank, Classic, Topics map) in one of nine ready-made themes (dark ones in deep colours, bright light ones), from a company template in the GitHub templates folder, or from a template file. Templates are ordinary decks: **Save to GitHub → Save as a template** publishes one. The theme panel (nothing selected) can also switch to a ready-made theme at any time.
+- **Autosave:** unsaved work is kept in the browser a couple of seconds after each edit. If the browser or computer dies, or the tab is closed without saving, the editor offers to recover it next time.
+- **Export HTML** downloads the presentation as one `.html` file (about 10 MB plus media) with the player, engine and fonts inside: double-click it and it plays offline in any browser, with arrow keys and F for fullscreen. Open it in the editor to keep editing. Needs the player built (`pnpm build:player`; `pnpm build` does it first).
+- **Sound** (slide panel): a file that plays while the slide is shown, optionally looping; the same file on the next slide keeps playing. **Moving background:** soft shapes drifting behind the slide when presenting.
+
 ## Tree navigation
 
 A deck can be a map instead of a line: cover on top, agenda under it, topics under the agenda, details under each topic. In the editor, **Indent →** makes the current slide a sub-slide of the one above it (or pick **Sits under** in the slide panel), and the **Agenda** tick box marks the slide the A key returns to. When presenting, ↓ goes into a topic, ↑ back out, ← → between topics, **A** to the agenda and Home to the cover, and the camera flies across the map between slides. Space, PageDown and clicks still walk through everything in order. Try it with `?sample=tree`. Details: [docs/FORMAT.md](docs/FORMAT.md#tree-navigation).
