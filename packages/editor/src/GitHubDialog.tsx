@@ -5,7 +5,7 @@ import type { EditorStore } from "./store";
 
 export type GitHubMode = "settings" | "open" | "save";
 
-const EMPTY: GitHubConfig = { owner: "", repo: "", branch: "main", folder: "presentations", token: "", remember: true };
+const EMPTY: GitHubConfig = { owner: "", repo: "", branch: "main", folder: "presentations", templates: "templates", token: "", remember: true };
 
 export function GitHubDialog({ store, mode, onClose, onMode }: { store: EditorStore; mode: GitHubMode; onClose: () => void; onMode: (m: GitHubMode) => void }) {
   useEffect(() => {
@@ -37,10 +37,10 @@ function Settings({ onDone }: { onDone: () => void }) {
     }
     setBusy(false);
   };
-  const field = (label: string, key: "owner" | "repo" | "branch" | "folder", placeholder: string) => (
+  const field = (label: string, key: "owner" | "repo" | "branch" | "folder" | "templates", placeholder: string) => (
     <label className="field">
       <span>{label}</span>
-      <input value={cfg[key]} placeholder={placeholder} onChange={(e) => set({ [key]: e.target.value })} data-testid={`gh-${key}`} spellCheck={false} />
+      <input value={cfg[key] ?? ""} placeholder={placeholder} onChange={(e) => set({ [key]: e.target.value })} data-testid={`gh-${key}`} spellCheck={false} />
     </label>
   );
   return (
@@ -52,6 +52,7 @@ function Settings({ onDone }: { onDone: () => void }) {
         {field("Repository", "repo", "presentations")}
         {field("Branch", "branch", "main")}
         {field("Folder in the repo", "folder", "presentations (empty = root)")}
+        {field("Templates folder", "templates", "templates")}
       </div>
       <label className="field">
         <span>Access token</span>
@@ -165,17 +166,30 @@ function SaveForm({ store, onDone, onSettings }: { store: EditorStore; onDone: (
   const [name, setName] = useState(() => remote?.name ?? store.fileName.replace(/\s*\(GitHub\)$/, "").replace(/(\.deck)?(\.json|\.deck)$/i, ""));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [template, setTemplate] = useState(false);
   if (!cfg && !remote) return <NotSetUp onSettings={onSettings} onDone={onDone} />;
   const go = async () => {
     setBusy(true);
-    if (await saveDeck(store, cfg, name.trim() || "deck", message.trim() || undefined)) onDone();
+    if (await saveDeck(store, cfg, name.trim() || "deck", message.trim() || undefined, { template })) onDone();
     setBusy(false);
   };
+  const asNew = !remote || template;
   return (
     <>
       <h3>Save to GitHub</h3>
-      <p className="hint">{remote ? `Saves back to ${remote.where}.` : `Saves to ${cfg!.owner}/${cfg!.repo}/${cfg!.folder ? cfg!.folder + "/" : ""}<name>/deck.json, with its media in an assets folder.`}</p>
-      {!remote && (
+      <p className="hint">
+        {template
+          ? `Saves a copy as a template in ${cfg?.templates ?? "templates"}/<name>, for everyone to start new presentations from.`
+          : remote
+            ? `Saves back to ${remote.where}.`
+            : `Saves to ${cfg!.owner}/${cfg!.repo}/${cfg!.folder ? cfg!.folder + "/" : ""}<name>/deck.json, with its media in an assets folder.`}
+      </p>
+      {cfg && (
+        <label className="check">
+          <input type="checkbox" checked={template} onChange={(e) => setTemplate(e.target.checked)} data-testid="gh-as-template" /> Save as a template
+        </label>
+      )}
+      {asNew && (
         <label className="field">
           <span>Presentation name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} data-testid="gh-name" autoFocus />

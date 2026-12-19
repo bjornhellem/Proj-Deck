@@ -10,6 +10,7 @@ import { previewSlide } from "./preview";
 import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
+import { NewDialog } from "./NewDialog";
 import { remoteOf } from "./github";
 import { exportHtml } from "./htmlexport";
 import { findRecoverable, recover, remove, type Recoverable } from "./autosave";
@@ -26,6 +27,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   const mediaInput = useRef<HTMLInputElement>(null);
   const [presenting, setPresenting] = useState(false);
   const [github, setGitHub] = useState<GitHubMode | null>(null);
+  const [newOpen, setNewOpen] = useState(false);
   // Unsaved work left by a tab that crashed or was closed, offered one at a time.
   const [recoverable, setRecoverable] = useState<Recoverable[]>([]);
   useEffect(() => void findRecoverable().then(setRecoverable), []);
@@ -137,6 +139,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
     <div className="app">
       <header className="toolbar">
         <div className="group">
+          <button onClick={() => setNewOpen(true)} title="New presentation from a layout, theme or template" data-testid="new">New…</button>
           <button onClick={open} title={`Open (${MOD}O)`} data-testid="open">Open</button>
           <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
           <button onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML</button>
@@ -225,6 +228,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} families={[...fonts.families]} />
         </ErrorBoundary>
       </main>
+      {newOpen && <NewDialog store={store} onClose={() => setNewOpen(false)} />}
       {github && <GitHubDialog store={store} mode={github} onMode={setGitHub} onClose={() => setGitHub(null)} />}
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
       {recoverable[0] && (

@@ -4,6 +4,7 @@ import { addAssetFile } from "./media";
 import { textFormat } from "./text/format";
 import { AnimationPanel } from "./AnimationPanel";
 import * as cmd from "./commands";
+import { THEME_PRESETS, withPreset } from "./themes";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -423,6 +424,25 @@ function ThemeEditor({ store, theme, families }: { store: EditorStore; theme: Th
   return (
     <details className="theme-editor" data-testid="theme-editor">
       <summary>Theme (whole deck)</summary>
+      <label className="field">
+        <span>Ready-made themes</span>
+        <select
+          value=""
+          onChange={(e) => {
+            const p = THEME_PRESETS[Number(e.target.value)];
+            if (p) set(withPreset(theme, p));
+          }}
+          data-testid="theme-preset"
+        >
+          <option value="">Choose a theme…</option>
+          <optgroup label="Dark">
+            {THEME_PRESETS.map((p, i) => p.dark && <option key={p.name} value={i}>{p.name}</option>)}
+          </optgroup>
+          <optgroup label="Light">
+            {THEME_PRESETS.map((p, i) => !p.dark && <option key={p.name} value={i}>{p.name}</option>)}
+          </optgroup>
+        </select>
+      </label>
       <div className="field">
         <span>Colours</span>
         {Object.entries(theme.colors).map(([name, hex]) => (

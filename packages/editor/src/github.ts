@@ -15,6 +15,8 @@ export interface GitHubConfig {
   branch: string;
   /** Folder in the repo for decks, without leading or trailing slashes; "" is the repo root. */
   folder: string;
+  /** Folder for templates (decks people start from), e.g. the company template. */
+  templates?: string;
   token: string;
   /** Keep the token after the browser closes (localStorage) rather than for this tab only. */
   remember: boolean;
@@ -46,7 +48,8 @@ export function saveConfig(cfg: GitHubConfig | null): void {
 }
 
 export function normalise(cfg: GitHubConfig): GitHubConfig {
-  return { ...cfg, owner: cfg.owner.trim(), repo: cfg.repo.trim().replace(/\.git$/, ""), branch: cfg.branch.trim() || "main", folder: cfg.folder.trim().replace(/^\/+|\/+$/g, ""), token: cfg.token.trim() };
+  const clean = (f: string) => f.trim().replace(/^\/+|\/+$/g, "");
+  return { ...cfg, owner: cfg.owner.trim(), repo: cfg.repo.trim().replace(/\.git$/, ""), branch: cfg.branch.trim() || "main", folder: clean(cfg.folder), templates: clean(cfg.templates ?? "templates") || "templates", token: cfg.token.trim() };
 }
 
 class GitHubError extends Error {
@@ -125,9 +128,9 @@ export interface RemoteDeck {
 }
 
 /** Decks in the configured folder: <name>/deck.json folders, plus bare .json and .deck files. */
-export async function listDecks(cfg: GitHubConfig): Promise<RemoteDeck[]> {
+export async function listDecks(cfg: GitHubConfig, folder = cfg.folder): Promise<RemoteDeck[]> {
   const { tree: sha } = await headCommit(cfg);
-  const prefix = cfg.folder ? cfg.folder + "/" : "";
+  const prefix = folder ? folder + "/" : "";
   const out: RemoteDeck[] = [];
   for (const e of await tree(cfg, sha)) {
     if (e.type !== "blob" || !e.path.startsWith(prefix)) continue;
@@ -155,7 +158,8 @@ export function remoteOf(store: EditorStore): { name: string; where: string } | 
   return r ? { name: r.name, where: `${r.cfg.owner}/${r.cfg.repo}/${r.dir}` } : null;
 }
 
-export async function openDeck(store: EditorStore, cfg: GitHubConfig, d: RemoteDeck): Promise<boolean> {
+/** Opens a deck from GitHub. As a `template`, it opens as a new, untitled deck that isn't linked to the repo. */
+export async function openDeck(store: EditorStore, cfg: GitHubConfig, d: RemoteDeck, { template = false } = {}): Promise<boolean> {
   try {
     const { tree: sha } = await headCommit(cfg);
     const entries = await tree(cfg, sha);
@@ -173,8 +177,8 @@ export async function openDeck(store: EditorStore, cfg: GitHubConfig, d: RemoteD
     }
     // Bare .json / .deck files become a folder deck the first time they're saved.
     const name = dir ? d.name : d.name.replace(/(\.deck)?(\.json|\.deck)$/i, "");
-    store.load(doc, `${name} (GitHub)`, null, new Assets(pkg.assets, null));
-    remotes.set(store.doc, { cfg, dir: dir || join(cfg.folder, slug(name)), name, seen: dir ? blob.sha : null });
+    store.load(doc, template ? "Untitled.deck.json" : `${name} (GitHub)`, null, new Assets(pkg.assets, null));
+    if (!template) remotes.set(store.doc, { cfg, dir: dir || join(cfg.folder, slug(name)), name, seen: dir ? blob.sha : null });
     const missing = referencedAssets(doc.deck()).filter((p) => !pkg.assets.has(p));
     if (missing.length) store.showError(`${missing.length} asset file(s) aren't in the repo: ${missing.slice(0, 3).join(", ")}`);
     return true;
@@ -219,11 +223,12 @@ function base64(data: Uint8Array): string {
  * Saves the deck to GitHub as one commit. `name` is needed the first time (a deck that didn't come
  * from GitHub); later saves go back to the same folder.
  */
-export async function saveDeck(store: EditorStore, cfg: GitHubConfig | null, name?: string, message?: string): Promise<boolean> {
-  const known = remotes.get(store.doc);
+export async function saveDeck(store: EditorStore, cfg: GitHubConfig | null, name?: string, message?: string, { template = false } = {}): Promise<boolean> {
+  // A template is a separate copy in the templates folder; the open deck keeps saving where it did.
+  const known = template ? undefined : remotes.get(store.doc);
   const conf = known?.cfg ?? cfg;
   if (!conf) return store.showError("Set up GitHub first (GitHub… in the toolbar)."), false;
-  const remote: Remote = known ?? { cfg: conf, name: name ?? "deck", dir: join(conf.folder, slug(name ?? "deck")), seen: null };
+  const remote: Remote = known ?? { cfg: conf, name: name ?? "deck", dir: join(template ? (conf.templates ?? "templates") : conf.folder, slug(name ?? "deck")), seen: null };
   try {
     const json = store.doc.toJson();
     const files = new Map<string, Uint8Array>([["deck.json", new TextEncoder().encode(json)]]);
@@ -255,17 +260,21 @@ export async function saveDeck(store: EditorStore, cfg: GitHubConfig | null, nam
     // Media the deck no longer uses are removed from its assets folder.
     for (const path of existing.keys()) if (path.startsWith(join(remote.dir, "assets/")) && !files.has(path.slice(remote.dir.length + 1))) changes.push({ path, mode: "100644", type: "blob", sha: null });
     if (!changes.length) {
-      store.markSaved();
+      if (!template) store.markSaved();
       store.showNotice("Already up to date on GitHub.");
       return true;
     }
     const newTree = await api<{ sha: string }>(conf, `${repoPath(conf)}/git/trees`, { method: "POST", body: JSON.stringify({ ...(head ? { base_tree: head.tree } : {}), tree: changes }) });
     const commit = await api<{ sha: string }>(conf, `${repoPath(conf)}/git/commits`, {
       method: "POST",
-      body: JSON.stringify({ message: message || `${known ? "Update" : "Add"} presentation ${remote.name}`, tree: newTree.sha, parents: head ? [head.commit] : [] }),
+      body: JSON.stringify({ message: message || `${known ? "Update" : "Add"} ${template ? "template" : "presentation"} ${remote.name}`, tree: newTree.sha, parents: head ? [head.commit] : [] }),
     });
     if (head) await api(conf, `${repoPath(conf)}/git/refs/heads/${encPath(conf.branch)}`, { method: "PATCH", body: JSON.stringify({ sha: commit.sha, force: false }) });
     else await api(conf, `${repoPath(conf)}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${conf.branch}`, sha: commit.sha }) });
+    if (template) {
+      store.showNotice(`Saved template ${remote.name} to ${conf.owner}/${conf.repo}/${remote.dir}`);
+      return true;
+    }
     remote.seen = await blobSha(files.get("deck.json")!);
     remotes.set(store.doc, remote);
     store.fileName = `${remote.name} (GitHub)`;
