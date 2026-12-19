@@ -26,6 +26,7 @@ Asset references (`src`, `poster`, `fallbackImage`) are paths inside the deck (`
 | `format` | `"deck/0.1"` | Required. |
 | `size` | `{ w, h }` | Integers 1–10000. The slide size in units, e.g. 1600 × 900. |
 | `theme` | Theme | See below. |
+| `navigation` | `"classic"` \| `"tree"` | Optional. How the presenter moves; see [Tree navigation](#tree-navigation). |
 | `slides` | Slide[] | At least one. In presentation order. |
 
 ## Theme
@@ -63,6 +64,8 @@ Instead of one long line, a deck can be a map: a cover on top, an agenda under i
 | A | the agenda: the slide with `agenda: true`, otherwise the highest slide with two or more children |
 | Home | the first top-level slide |
 | Space, PageDown, click / PageUp, Backspace | next / previous in deck order, so a clicker still walks through everything |
+
+The deck's `navigation` field picks the style explicitly: `"classic"` presents one slide after another and ignores parents (keep the structure, present it like PowerPoint), `"tree"` uses the map. Without it, a deck with parents uses the tree.
 
 Every move flies a camera across the map: all slides sit on it like an org chart (children below their parent, siblings side by side, linked by lines), and the camera pulls back as it travels and settles on the destination, so you can skip topics without hiding slides. A `morph` transition still plays when moving to the very next slide in deck order. Enter animations play on a slide's first visit; coming back (to the agenda, say) shows it fully built.
 

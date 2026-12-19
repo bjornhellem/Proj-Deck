@@ -600,3 +600,14 @@ fn sound_and_ambient_roundtrip_and_validate() {
         assert!(r.is_err(), "should fail: {bad}");
     }
 }
+
+#[test]
+fn set_navigation_roundtrips() {
+    let mut e = demo();
+    let d = check_roundtrip(&mut e, vec![op(json!({"op": "setNavigation", "navigation": "classic"}))]);
+    assert_eq!(d.navigation, Some(Navigation::Classic));
+    assert!(e.to_json().contains("classic"));
+    let d = check_roundtrip(&mut e, vec![op(json!({"op": "setNavigation", "navigation": null}))]);
+    assert_eq!(d.navigation, None);
+    assert!(serde_json::from_value::<Op>(json!({"op": "setNavigation", "navigation": "spiral"})).is_err());
+}

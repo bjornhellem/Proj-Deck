@@ -298,6 +298,19 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
         <span>Speaker notes</span>
         <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (s.notes ?? "") && store.apply({ op: "updateSlide", id: s.id, props: { notes: notes || null } })} />
       </label>
+      <label className="field">
+        <span>Navigation when presenting</span>
+        <select
+          value={store.doc.deck().navigation ?? ""}
+          onChange={(e) => store.apply({ op: "setNavigation", navigation: (e.target.value || null) as "classic" | "tree" | null })}
+          data-testid="deck-navigation"
+          title="Classic: one slide after another. Tree: a map of topics (Indent slides to build it), arrows to move, A for the agenda."
+        >
+          <option value="">Automatic (tree if slides are indented)</option>
+          <option value="classic">Classic: one slide after another</option>
+          <option value="tree">Tree: a map of topics</option>
+        </select>
+      </label>
       <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>

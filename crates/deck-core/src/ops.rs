@@ -120,6 +120,10 @@ pub enum Op {
     SetTheme {
         theme: Theme,
     },
+    /// Set or (with `null`) reset how the presenter navigates: "classic" or "tree".
+    SetNavigation {
+        navigation: Option<Navigation>,
+    },
     /// Set or (with `null`) remove a slide's transition.
     SetTransition {
         slide: String,
@@ -667,6 +671,15 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
                     structure: false,
                     theme: true,
                 },
+            })
+        }
+
+        Op::SetNavigation { navigation } => {
+            let old = std::mem::replace(&mut deck.navigation, navigation);
+            Ok(Applied {
+                op: Op::SetNavigation { navigation },
+                inverse: vec![Op::SetNavigation { navigation: old }],
+                dirty: Dirty::default(),
             })
         }
 

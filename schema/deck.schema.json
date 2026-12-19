@@ -35,6 +35,13 @@
         }
       }
     },
+    "navigation": {
+      "description": "How the presenter moves: 'classic' (one slide after another) or 'tree' (a map of topics, using slides' parent). Default: tree when any slide has a parent, otherwise classic.",
+      "enum": [
+        "classic",
+        "tree"
+      ]
+    },
     "theme": {
       "$ref": "#/$defs/theme"
     },

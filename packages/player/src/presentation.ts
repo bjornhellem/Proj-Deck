@@ -189,7 +189,13 @@ export class Presentation {
   /** The slide tree; `active` is false for an ordinary, linear deck. */
   get tree(): SlideTree {
     const rev = this.o.doc.rev;
-    if (this.treeCache?.rev !== rev) this.treeCache = { rev, tree: buildTree(this.slides, this.o.doc.deck().size) };
+    if (this.treeCache?.rev !== rev) {
+      const deck = this.o.doc.deck();
+      const tree = buildTree(deck.slides, deck.size);
+      // The deck can insist: classic ignores parents, tree flies around the map even without them.
+      if (deck.navigation) tree.active = deck.navigation === "tree";
+      this.treeCache = { rev, tree };
+    }
     return this.treeCache.tree;
   }
 

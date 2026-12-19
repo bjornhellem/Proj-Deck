@@ -21,6 +21,7 @@ export type Op =
   | { op: "ungroupObjects"; slide: string; id: string }
   | { op: "setText"; slide: string; id: string; text: Paragraph[] }
   | { op: "setTheme"; theme: Theme }
+  | { op: "setNavigation"; navigation: "classic" | "tree" | null }
   | { op: "setTransition"; slide: string; transition: Transition | null }
   | { op: "setAnimation"; slide: string; id: string; slot: "enter" | "exit" | "emphasis"; animation: Animation | null };
 

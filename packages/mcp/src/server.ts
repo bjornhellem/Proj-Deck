@@ -100,7 +100,7 @@ export function createDeckServer(session: DeckSession, opts: { liveUrl?: string 
         "Apply a batch of operations to the deck, atomically (all or nothing), and save the file. " +
         "Each op is an object with an \"op\" field: addSlide, deleteSlide, moveSlide, duplicateSlide, updateSlide, addObject, deleteObject, " +
         "updateObject (partial props; null resets), moveObject, resizeObject, rotateObject, reorderObject, groupObjects, ungroupObjects, setText, " +
-        "setTheme, setTransition, setAnimation. Objects are addressed by slide id + object id. Example: " +
+        "setTheme, setNavigation, setTransition, setAnimation. Objects are addressed by slide id + object id. Example: " +
         '[{"op":"addObject","slide":"s1","object":{"id":"orb","type":"ellipse","x":1000,"y":150,"w":600,"h":600,"fill":"theme.accent"}},' +
         '{"op":"duplicateSlide","id":"s1","newId":"s2"},{"op":"setTransition","slide":"s2","transition":{"type":"morph"}},' +
         '{"op":"moveObject","slide":"s2","id":"orb","x":100,"y":300}]. ' +

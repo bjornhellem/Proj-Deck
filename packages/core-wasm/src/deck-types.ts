@@ -107,6 +107,10 @@ export interface Deck {
   };
   theme: Theme;
   /**
+   * How the presenter moves: 'classic' (one slide after another) or 'tree' (a map of topics, using slides' parent). Default: tree when any slide has a parent, otherwise classic.
+   */
+  navigation?: "classic" | "tree";
+  /**
    * @minItems 1
    */
   slides: [Slide, ...Slide[]];

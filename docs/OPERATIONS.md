@@ -155,6 +155,12 @@ Replaces the theme. Refused if the deck references a colour or font the new them
                                "fonts": { "heading": "Space Grotesk", "body": "Inter" } } }
 ```
 
+### setNavigation
+How the presenter moves: `"classic"` (one slide after another, as in PowerPoint) or `"tree"` (a map of topics built from slides' `parent`). `null` goes back to the default: tree when any slide has a parent.
+```json
+{ "op": "setNavigation", "navigation": "classic" }
+```
+
 ## Using ops from TypeScript
 
 ```ts

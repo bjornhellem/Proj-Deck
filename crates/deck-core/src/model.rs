@@ -15,7 +15,18 @@ pub struct Deck {
     pub format: String,
     pub size: Size,
     pub theme: Theme,
+    /// How the presenter moves: "classic" (one slide after another) or "tree" (a map of topics,
+    /// using slides' `parent`). Default: tree when any slide has a parent, otherwise classic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub navigation: Option<Navigation>,
     pub slides: Vec<Slide>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Navigation {
+    Classic,
+    Tree,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
