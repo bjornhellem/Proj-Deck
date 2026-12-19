@@ -159,6 +159,17 @@ fn allowed_fields(kind: ObjectType) -> &'static [&'static str] {
         Video => &["src", "poster", "autoplay", "loop", "muted"],
         Embed => &["url", "fallbackImage"],
         Group => &["children"],
+        Table => &[
+            "fill",
+            "stroke",
+            "strokeWidth",
+            "radius",
+            "rows",
+            "header",
+            "source",
+            "fontSize",
+            "textColor",
+        ],
     }
 }
 
@@ -187,6 +198,11 @@ fn present_type_fields(o: &Object) -> Vec<&'static str> {
     has!(url, "url");
     has!(fallback_image, "fallbackImage");
     has!(children, "children");
+    has!(rows, "rows");
+    has!(header, "header");
+    has!(source, "source");
+    has!(font_size, "fontSize");
+    has!(text_color, "textColor");
     v
 }
 
@@ -254,6 +270,22 @@ pub fn check_object(o: &Object, theme: &Theme, path: &str) -> Result<()> {
         }
         ObjectType::Group => {
             require(o.children.as_ref().is_some_and(|c| !c.is_empty()), "children")?;
+        }
+        ObjectType::Table => {
+            require(o.rows.as_ref().is_some_and(|r| !r.is_empty()), "rows")?;
+            let rows = o.rows.as_deref().unwrap_or_default();
+            if rows.len() > 200 || rows.iter().any(|r| r.len() > 30) {
+                return Err(DeckError::invalid("a table can have at most 200 rows and 30 columns").at(format!("{path}.rows")));
+            }
+            if rows.iter().flatten().any(|c| c.chars().count() > 1000) {
+                return Err(DeckError::invalid("table cells can hold at most 1000 characters").at(format!("{path}.rows")));
+            }
+            if let Some(fs) = o.font_size {
+                positive(fs, 400.0, "fontSize", &format!("{path}.fontSize"))?;
+            }
+            if let Some(c) = &o.text_color {
+                check_color(c, theme, &format!("{path}.textColor"))?;
+            }
         }
         _ => {}
     }

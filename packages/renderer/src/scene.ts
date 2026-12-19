@@ -173,6 +173,11 @@ export class SlideRenderer {
         if (o.fallbackImage) this.drawImage(canvas, o.fallbackImage, o.w, o.h, 0, undefined, opacity);
         else this.placeholder(canvas, o.w, o.h, opacity, false);
         break;
+      case "table":
+        if (opacity < 1) this.saveAlphaLayer(canvas, opacity);
+        this.drawTable(canvas, theme, key, o);
+        if (opacity < 1) canvas.restore();
+        break;
       case "group": {
         // A layer so overlapping children fade as one.
         if (opacity < 1) this.saveAlphaLayer(canvas, opacity);
@@ -182,6 +187,56 @@ export class SlideRenderer {
       }
     }
     canvas.restore();
+  }
+
+  /**
+   * A table: equal rows and columns filling the box, a tinted header row, light banding, grid
+   * lines, and numbers right-aligned. Each cell's text is laid out once and cached.
+   */
+  private drawTable(canvas: Canvas, theme: Theme, key: string, o: Extract<SlideObject, { type: "table" }>) {
+    const { ck } = this;
+    const rows = o.rows;
+    const nr = rows.length;
+    const nc = Math.max(1, ...rows.map((r) => r.length));
+    const cw = o.w / nc;
+    const rh = o.h / nr;
+    const header = o.header !== false;
+    const size = o.fontSize ?? 28;
+    const color = o.textColor ?? "theme.fg";
+    const frame = this.rrect(o.w, o.h, o.radius ?? 0);
+    canvas.save();
+    canvas.clipRRect(frame, ck.ClipOp.Intersect, true);
+    const fg = resolveColor("theme.fg", theme);
+    // Banding on every other body row, and the header tint.
+    for (let r = header ? 1 : 0; r < nr; r++) if ((r - (header ? 1 : 0)) % 2 === 1) canvas.drawRect(ck.XYWHRect(0, r * rh, o.w, rh), this.setColor(this.fill, [fg[0], fg[1], fg[2], 0.05], 1));
+    if (header) {
+      const hc = resolveColor(o.fill ?? "theme.accent", theme);
+      canvas.drawRect(ck.XYWHRect(0, 0, o.w, rh), this.setColor(this.fill, [hc[0], hc[1], hc[2], o.fill ? hc[3] : 0.28], 1));
+    } else if (o.fill) canvas.drawRect(ck.XYWHRect(0, 0, o.w, o.h), this.setColor(this.fill, resolveColor(o.fill, theme), 1));
+    const pad = Math.min(size * 0.5, cw * 0.1);
+    const numeric = /^[\s(+−-]*[$€£¥]?\s*[\d.,\s]+%?\)?\s*(kr|NOK|USD|EUR|%)?\s*$/i;
+    for (let r = 0; r < nr; r++)
+      for (let c = 0; c < nc; c++) {
+        const text = rows[r][c] ?? "";
+        if (!text) continue;
+        const align = numeric.test(text) && !(header && r === 0) ? "right" : "left";
+        const t = this.textLayout(`${key}#${r},${c}`, [{ align, runs: [{ text, size, color, ...(header && r === 0 ? { weight: 600 } : {}) }] }], Math.max(1, cw - 2 * pad), theme);
+        canvas.save();
+        canvas.clipRect(ck.XYWHRect(c * cw, r * rh, cw, rh), ck.ClipOp.Intersect, true);
+        const dy = r * rh + Math.max(0, (rh - t.height) / 2);
+        for (const { p, x, y } of t.paras) canvas.drawParagraph(p, c * cw + pad + x, dy + y);
+        canvas.restore();
+      }
+    canvas.restore();
+    // Grid lines and frame.
+    const sw = o.strokeWidth ?? 1;
+    if (sw > 0) {
+      const sc = resolveColor(o.stroke ?? "theme.muted", theme);
+      const paint = this.setStroke([sc[0], sc[1], sc[2], o.stroke ? sc[3] : 0.5], sw, 1);
+      for (let r = 1; r < nr; r++) canvas.drawLine(0, r * rh, o.w, r * rh, paint);
+      for (let c = 1; c < nc; c++) canvas.drawLine(c * cw, 0, c * cw, o.h, paint);
+      canvas.drawRRect(frame, paint);
+    }
   }
 
   private rrect(w: number, h: number, radius: number) {

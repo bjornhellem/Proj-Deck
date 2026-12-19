@@ -3,7 +3,7 @@ import type { Op, SlideObject } from "@deck/core-wasm";
 import { buildTree } from "@deck/player";
 import type { EditorStore } from "./store";
 
-export type ShapeKind = "rect" | "ellipse" | "star" | "text" | "line" | "arrow";
+export type ShapeKind = "rect" | "ellipse" | "star" | "text" | "line" | "arrow" | "table";
 
 const STAR = "M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z";
 // Lines and arrows are open paths across the middle of their 0–100 box. Rotate
@@ -14,7 +14,7 @@ const ARROW = "M0 50 L100 50 M86 15 L100 50 L86 85";
 export function addShape(store: EditorStore, kind: ShapeKind): void {
   const { w: sw, h: sh } = store.doc.deck().size;
   const id = store.freshId(kind);
-  const [w, h] = kind === "text" ? [600, 120] : kind === "line" || kind === "arrow" ? [400, 40] : [300, 300];
+  const [w, h] = kind === "text" ? [600, 120] : kind === "line" || kind === "arrow" ? [400, 40] : kind === "table" ? [1000, 400] : [300, 300];
   const common = { id, x: Math.round((sw - w) / 2), y: Math.round((sh - h) / 2), w, h };
   const object: SlideObject =
     kind === "rect"
@@ -23,7 +23,9 @@ export function addShape(store: EditorStore, kind: ShapeKind): void {
         ? { ...common, type: "ellipse", fill: "theme.accent" }
         : kind === "star"
           ? { ...common, type: "path", d: STAR, fill: "theme.accent" }
-          : kind === "line" || kind === "arrow"
+          : kind === "table"
+            ? { ...common, type: "table", rows: [["Item", "Q1", "Q2"], ["Alpha", "120", "140"], ["Beta", "90", "115"], ["Total", "210", "255"]], radius: 12 }
+            : kind === "line" || kind === "arrow"
             ? { ...common, type: "path", d: kind === "line" ? LINE : ARROW, stroke: "theme.fg", strokeWidth: 6 }
             : { ...common, type: "text", text: [{ runs: [{ text: "Text", size: 64 }] }] };
   if (store.apply({ op: "addObject", slide: store.slideId, object })) {

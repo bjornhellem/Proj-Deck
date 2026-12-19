@@ -301,7 +301,7 @@
     "object": {
       "title": "SlideObject",
       "description": "Any slide object. The 'type' field selects which of the definitions below applies.",
-      "tsType": "Rect | Ellipse | Path | Text | Image | Video | Embed | Group",
+      "tsType": "Rect | Ellipse | Path | Text | Image | Video | Embed | Group | Table",
       "type": "object",
       "required": [
         "id",
@@ -321,7 +321,8 @@
             "image",
             "video",
             "embed",
-            "group"
+            "group",
+            "table"
           ]
         }
       },
@@ -420,6 +421,18 @@
           },
           "then": {
             "$ref": "#/$defs/group"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            }
+          },
+          "then": {
+            "$ref": "#/$defs/table"
           }
         }
       ]
@@ -848,6 +861,67 @@
       "required": [
         "type",
         "children"
+      ],
+      "unevaluatedProperties": false
+    },
+    "table": {
+      "title": "Table",
+      "description": "A grid of text cells. Rows are stored in the deck (a snapshot), so it presents and exports offline; `source` names the CSV file they came from, and the editor refreshes them from it.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/objectBase"
+        },
+        {
+          "$ref": "#/$defs/strokeProps"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "rows": {
+          "description": "Cell text, row by row (max 200 rows × 30 columns).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          }
+        },
+        "header": {
+          "description": "Style the first row as a header.",
+          "type": "boolean",
+          "default": true
+        },
+        "source": {
+          "description": "The CSV file the rows came from: a deck asset such as 'assets/sales.csv'.",
+          "$ref": "#/$defs/assetRef"
+        },
+        "fontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 400,
+          "default": 28
+        },
+        "textColor": {
+          "$ref": "#/$defs/color",
+          "default": "theme.fg"
+        },
+        "radius": {
+          "description": "Corner radius of the table's frame.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": [
+        "type",
+        "rows"
       ],
       "unevaluatedProperties": false
     }

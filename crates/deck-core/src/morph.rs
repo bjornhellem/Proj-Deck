@@ -121,7 +121,14 @@ fn visible_opacity(o: &Object) -> f64 {
 
 /// True if two same-type objects differ in something we can't interpolate.
 fn content_differs(a: &Object, b: &Object) -> bool {
-    a.d != b.d || a.text != b.text || a.vertical_align != b.vertical_align || a.src != b.src || a.url != b.url || a.children != b.children
+    a.d != b.d
+        || a.text != b.text
+        || a.vertical_align != b.vertical_align
+        || a.src != b.src
+        || a.url != b.url
+        || a.children != b.children
+        || a.rows != b.rows
+        || a.header != b.header
 }
 
 fn with_opacity(o: &Object, opacity: f64) -> Object {

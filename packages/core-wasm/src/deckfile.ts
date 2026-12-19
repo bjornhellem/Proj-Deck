@@ -22,7 +22,7 @@ export function referencedAssets(deck: Deck, relativeOnly = true): string[] {
   const out = new Set<string>();
   const walk = (objs: SlideObject[]) => {
     for (const o of objs) {
-      const refs = o.type === "image" ? [o.src] : o.type === "video" ? [o.src, o.poster] : o.type === "embed" ? [o.fallbackImage] : [];
+      const refs = o.type === "image" ? [o.src] : o.type === "video" ? [o.src, o.poster] : o.type === "embed" ? [o.fallbackImage] : o.type === "table" ? [o.source] : [];
       for (const r of refs) if (r && (!relativeOnly || isRelativeAsset(r))) out.add(r);
       if (o.type === "group") walk(o.children);
     }
@@ -84,6 +84,7 @@ const MIME: Record<string, string> = {
   opus: "audio/ogg",
   wav: "audio/wav",
   flac: "audio/flac",
+  csv: "text/csv",
 };
 
 export function mimeFor(path: string): string {

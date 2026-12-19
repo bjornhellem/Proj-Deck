@@ -164,6 +164,7 @@ pub enum ObjectType {
     Video,
     Embed,
     Group,
+    Table,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -300,6 +301,18 @@ pub struct Object {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub children: Option<Vec<Object>>,
 
+    // table
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<Vec<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<String>,
+
     // animations
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enter: Option<Animation>,
@@ -339,6 +352,11 @@ impl Object {
             url: None,
             fallback_image: None,
             children: None,
+            rows: None,
+            header: None,
+            source: None,
+            font_size: None,
+            text_color: None,
             enter: None,
             exit: None,
             emphasis: None,

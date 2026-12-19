@@ -20,7 +20,7 @@ export type Id = string;
  * This interface was referenced by `Deck`'s JSON-Schema
  * via the `definition` "object".
  */
-export type SlideObject = Rect | Ellipse | Path | Text | Image | Video | Embed | Group;
+export type SlideObject = Rect | Ellipse | Path | Text | Image | Video | Embed | Group | Table;
 /**
  * A hex colour, or a reference to a theme colour such as 'theme.accent'.
  *
@@ -95,6 +95,13 @@ export type Embed = ObjectBase & Embed1;
  * via the `definition` "group".
  */
 export type Group = ObjectBase & Group1;
+/**
+ * A grid of text cells. Rows are stored in the deck (a snapshot), so it presents and exports offline; `source` names the CSV file they came from, and the editor refreshes them from it.
+ *
+ * This interface was referenced by `Deck`'s JSON-Schema
+ * via the `definition` "table".
+ */
+export type Table = ObjectBase & StrokeProps & Table1;
 
 /**
  * A presentation document, format deck/0.1. Coordinates are in slide units (1 unit = 1 px at the deck's native size), origin top-left, y down.
@@ -356,6 +363,33 @@ export interface Embed1 {
   type: "embed";
   url: string;
   fallbackImage?: AssetRef;
+}
+export interface Table1 {
+  type: "table";
+  /**
+   * Cell text, row by row (max 200 rows × 30 columns).
+   *
+   * @minItems 1
+   * @maxItems 200
+   */
+  rows: [string[], ...string[][]];
+  /**
+   * Style the first row as a header.
+   */
+  header?: boolean;
+  /**
+   * The CSV file the rows came from: a deck asset such as 'assets/sales.csv'.
+   */
+  source?: AssetRef;
+  fontSize?: number;
+  /**
+   * A hex colour, or a reference to a theme colour such as 'theme.accent'.
+   */
+  textColor?: string;
+  /**
+   * Corner radius of the table's frame.
+   */
+  radius?: number;
 }
 export interface Group1 {
   type: "group";

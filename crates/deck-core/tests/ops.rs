@@ -611,3 +611,30 @@ fn set_navigation_roundtrips() {
     assert_eq!(d.navigation, None);
     assert!(serde_json::from_value::<Op>(json!({"op": "setNavigation", "navigation": "spiral"})).is_err());
 }
+
+#[test]
+fn tables_roundtrip_and_validate() {
+    let mut e = demo();
+    let table = json!({"id": "tbl", "type": "table", "x": 100, "y": 100, "w": 800, "h": 300,
+        "rows": [["Metric", "Q1"], ["Revenue", "12,4"]], "source": "assets/sales.csv", "fontSize": 30});
+    let d = check_roundtrip(&mut e, vec![op(json!({"op": "addObject", "slide": "s1", "object": table}))]);
+    assert_eq!(obj(&d, "s1", "tbl").rows.as_ref().unwrap()[1][1], "12,4");
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "updateObject", "slide": "s1", "id": "tbl", "props": {"rows": [["A"], ["B"], ["C"]], "header": false}}),
+        )],
+    );
+    assert_eq!(obj(&d, "s1", "tbl").rows.as_ref().unwrap().len(), 3);
+    for bad in [
+        json!({"rows": []}),
+        json!({"src": "x.png"}),
+        json!({"fontSize": 0}),
+        json!({"textColor": "theme.nope"}),
+    ] {
+        let r = e.apply(vec![op(
+            json!({"op": "updateObject", "slide": "s1", "id": "tbl", "props": bad.clone()}),
+        )]);
+        assert!(r.is_err(), "should fail: {bad}");
+    }
+

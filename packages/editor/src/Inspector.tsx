@@ -5,6 +5,7 @@ import { textFormat } from "./text/format";
 import { AnimationPanel } from "./AnimationPanel";
 import * as cmd from "./commands";
 import { THEME_PRESETS, withPreset } from "./themes";
+import { parseCsv, refreshTables, toCsv } from "./csv";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -175,6 +176,7 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
       {o.type === "path" && <Field label="Path (0–100 box)" type="text" value={o.d} onCommit={(d) => update({ d })} />}
       {(o.type === "image" || o.type === "video" || o.type === "embed") && <MediaInspector store={store} o={o} />}
       {o.type === "text" && <TextInspector store={store} id={o.id} theme={theme} />}
+      {o.type === "table" && <TableInspector store={store} o={o} theme={theme} />}
       {store.morphTarget?.ids.includes(o.id) && (
         <p className="hint morph-note" data-testid="morph-note">
           Morphs into slide {store.morphTarget.index + 1} (same id there).
@@ -314,6 +316,50 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
       <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>
+  );
+}
+
+/** Tables: cells as text, header, look, and the CSV file the data comes from. */
+function TableInspector({ store, o, theme }: { store: EditorStore; o: Extract<SlideObject, { type: "table" }>; theme: Theme }) {
+  const update = (props: OpProps) => store.apply({ op: "updateObject", slide: store.slideId, id: o.id, props });
+  const [cells, setCells] = useState(() => toCsv(o.rows));
+  useEffect(() => setCells(toCsv(o.rows)), [o.rows]);
+  const linkCsv = async (f: File) => {
+    const src = await addAssetFile(store, f);
+    update({ source: src, rows: parseCsv(await f.text()) });
+  };
+  return (
+    <>
+      <ColorField label="Header colour" value={o.fill ?? "theme.accent"} theme={theme} allowNone={false} onChange={(v) => update({ fill: v === "theme.accent" ? null : v })} />
+      <ColorField label="Text colour" value={o.textColor ?? "theme.fg"} theme={theme} allowNone={false} onChange={(v) => update({ textColor: v === "theme.fg" ? null : v })} />
+      <div className="grid2">
+        <Field label="Text size" value={o.fontSize ?? 28} onCommit={(v) => Number(v) > 0 && update({ fontSize: Number(v) })} />
+        <Field label="Corner radius" value={o.radius ?? 0} onCommit={(v) => update({ radius: Number(v) || null })} />
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={o.header !== false} onChange={(e) => update({ header: e.target.checked ? null : false })} /> First row is a header
+      </label>
+      <label className="field">
+        <span>Cells (one row per line, commas between cells)</span>
+        <textarea rows={6} value={cells} spellCheck={false} onChange={(e) => setCells(e.target.value)} onBlur={() => cells !== toCsv(o.rows) && update({ rows: parseCsv(cells, ",") })} data-testid="table-cells" />
+      </label>
+      <div className="field">
+        <span>Data from a CSV file</span>
+        {o.source && (
+          <p className="hint">
+            Linked to <code>{o.source.split("/").pop()}</code>. The numbers live in the deck too, so it presents offline; the table updates when the file is replaced and the deck is opened.
+          </p>
+        )}
+        <div className="row tight">
+          <label className="asset-button">
+            {o.source ? "Replace CSV…" : "Load CSV…"}
+            <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void linkCsv(f); }} data-testid="table-csv" />
+          </label>
+          {o.source && <button onClick={() => (refreshTables(store, { slide: store.slideId, id: o.id }) ? undefined : store.showNotice("Already matches the CSV file."))}>Refresh</button>}
+          {o.source && <button onClick={() => update({ source: null })} title="Keep the numbers, forget the file">Unlink</button>}
+        </div>
+      </div>
+    </>
   );
 }
 

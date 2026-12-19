@@ -233,30 +233,39 @@
           ]
         },
         {
-          "id": "points",
-          "type": "text",
+          "id": "numbers",
+          "type": "table",
           "x": 140,
-          "y": 360,
+          "y": 340,
           "w": 1320,
-          "h": 160,
-          "text": [
-            {
-              "runs": [
-                {
-                  "text": "Revenue up 18%",
-                  "size": 40
-                }
-              ]
-            },
-            {
-              "runs": [
-                {
-                  "text": "Churn down to 2.1%",
-                  "size": 40
-                }
-              ]
-            }
-          ]
+          "h": 400,
+          "rows": [
+            [
+              "Metric",
+              "Q3",
+              "Q4",
+              "Change"
+            ],
+            [
+              "Revenue (MNOK)",
+              "12,4",
+              "14,6",
+              "+18 %"
+            ],
+            [
+              "Churn",
+              "2,6 %",
+              "2,1 %",
+              "−0,5 pp"
+            ],
+            [
+              "Customers",
+              "1 840",
+              "2 115",
+              "+15 %"
+            ]
+          ],
+          "radius": 12
         }
       ]
     },

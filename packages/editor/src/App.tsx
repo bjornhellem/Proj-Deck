@@ -14,6 +14,7 @@ import { NewDialog } from "./NewDialog";
 import { remoteOf } from "./github";
 import { exportHtml } from "./htmlexport";
 import { findRecoverable, recover, remove, type Recoverable } from "./autosave";
+import { refreshTables } from "./csv";
 import * as cmd from "./commands";
 import type { EditorStore } from "./store";
 
@@ -32,6 +33,12 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   const [recoverable, setRecoverable] = useState<Recoverable[]>([]);
   useEffect(() => void findRecoverable().then(setRecoverable), []);
   const nextRecoverable = () => setRecoverable((r) => r.slice(1));
+  // Opening a deck: tables linked to a CSV file in the deck pick up its latest data.
+  const openedDoc = store.doc;
+  useEffect(() => {
+    const n = refreshTables(store);
+    if (n) store.showNotice(`Updated ${n} table${n > 1 ? "s" : ""} from ${n > 1 ? "their" : "its"} CSV file.`);
+  }, [store, openedDoc]);
   const present = useCallback(() => {
     store.presenting = true;
     setPresenting(true);
@@ -174,6 +181,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => cmd.addShape(store, "line")} data-testid="add-line">Line</button>
           <button onClick={() => cmd.addShape(store, "arrow")} data-testid="add-arrow">Arrow</button>
           <button onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
+          <button onClick={() => cmd.addShape(store, "table")} title="Insert a table (fill it from a CSV file in the panel)" data-testid="add-table">Table</button>
           <button onClick={() => mediaInput.current?.click()} title="Insert an image or video (or drop files on the canvas)" data-testid="add-media">Media…</button>
           <button onClick={addEmbed} title="Embed a live web page" data-testid="add-embed">Web…</button>
           <input
