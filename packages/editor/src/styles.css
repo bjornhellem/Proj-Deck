@@ -27,11 +27,27 @@ code { color: var(--muted); font-size: 12px; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 .toolbar {
-  display: flex; gap: 16px; align-items: center; padding: 8px 12px;
+  display: flex; flex-wrap: wrap; gap: 6px 0; align-items: center; padding: 6px 12px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.toolbar .group { display: flex; gap: 6px; align-items: center; }
-.toolbar .right { margin-left: auto; }
+/* Groups never break apart; when space runs out a whole group moves to the next row. */
+.toolbar .group { display: flex; flex: none; gap: 4px; align-items: center; padding: 0 8px; border-left: 1px solid var(--line); }
+.toolbar .group:first-child { padding-left: 0; border-left: 0; }
+.toolbar .right { margin-left: auto; padding-right: 0; }
+.toolbar button { white-space: nowrap; height: 28px; padding: 0 9px; }
+.toolbar button.on { background: #333a42; }
+.menu { position: relative; }
+.menu .caret { font-size: 10px; color: var(--muted); margin-left: 2px; }
+.menu-list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; min-width: 190px; padding: 4px;
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+.toolbar .menu-list button { border: 0; background: transparent; text-align: left; border-radius: 5px; }
+.toolbar .menu-list button:hover:not(:disabled) { background: #333a42; }
+.menu-list button { display: flex; justify-content: space-between; gap: 24px; }
+.menu-list kbd { font: inherit; color: var(--muted); }
+.menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; width: auto; }
 .file-name { color: var(--muted); margin-left: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zoom { color: var(--muted); width: 48px; text-align: right; }
 

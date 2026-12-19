@@ -65,6 +65,7 @@ test("M1: open demo, rearrange, undo everything, save, reload, same result", asy
   const edited = await deckJson(page);
   expect(edited).not.toBe(opened);
   const download = page.waitForEvent("download");
+  await page.getByTestId("file-menu").click();
   await page.getByTestId("save").click();
   const file = info.outputPath("saved.deck.json");
   await (await download).saveAs(file);

@@ -12,6 +12,7 @@ import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
 import { NewDialog } from "./NewDialog";
+import { Menu } from "./Menu";
 import { detectServer, remoteOf, type ServerInfo } from "./github";
 import { AccountDialog, SignIn } from "./SignIn";
 import { exportHtml } from "./htmlexport";
@@ -164,15 +165,21 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
     <div className="app">
       <header className="toolbar">
         <div className="group">
-          <button onClick={() => setNewOpen(true)} title="New presentation from a layout, theme or template" data-testid="new">New…</button>
-          <button onClick={open} title={`Open a deck, an exported .html, or a PowerPoint file to import (${MOD}O)`} data-testid="open">Open</button>
-          <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
-          <button onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML</button>
-          <button onClick={() => setGitHub("open")} title="Open a presentation from the shared repository" data-testid="gh-open">{user === undefined ? "Open from GitHub" : "Open shared"}</button>
-          <button onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to the shared repository"} data-testid="gh-save">{user === undefined ? "Save to GitHub" : "Save shared"}</button>
-          {user === undefined ? (
-            <button onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">GitHub…</button>
-          ) : (
+          <Menu label="File" testId="file-menu">
+            <button role="menuitem" onClick={() => setNewOpen(true)} title="New presentation from a layout, theme or template" data-testid="new">New…</button>
+            <button role="menuitem" onClick={open} title="Open a deck, an exported .html, or a PowerPoint file to import" data-testid="open">Open…<kbd>{MOD}O</kbd></button>
+            <button role="menuitem" onClick={() => save(store)} data-testid="save">Save<kbd>{MOD}S</kbd></button>
+            <hr />
+            <button role="menuitem" onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML…</button>
+          </Menu>
+          <Menu label={user === undefined ? "GitHub" : "Shared"} title="Open or save presentations in the shared repository" testId="gh-menu">
+            <button role="menuitem" onClick={() => setGitHub("open")} title="Open a presentation from the shared repository" data-testid="gh-open">{user === undefined ? "Open from GitHub…" : "Open shared…"}</button>
+            <button role="menuitem" onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to the shared repository"} data-testid="gh-save">{user === undefined ? "Save to GitHub…" : "Save shared…"}</button>
+            {user === undefined && (
+              <button role="menuitem" onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">Repository settings…</button>
+            )}
+          </Menu>
+          {user !== undefined && (
             user && (
               <button onClick={() => setAccount(true)} title={`Signed in as ${user.email}`} data-testid="account-button">
                 {user.name}
@@ -201,15 +208,19 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => store.redo()} disabled={!store.doc.canRedo} title={`Redo (${isMac ? "⇧⌘Z" : "Ctrl+Shift+Z"})`} data-testid="redo">Redo</button>
         </div>
         <div className="group">
-          <button onClick={() => cmd.addShape(store, "rect")} data-testid="add-rect">Rect</button>
-          <button onClick={() => cmd.addShape(store, "ellipse")} data-testid="add-ellipse">Ellipse</button>
-          <button onClick={() => cmd.addShape(store, "star")} data-testid="add-star">Star</button>
-          <button onClick={() => cmd.addShape(store, "line")} data-testid="add-line">Line</button>
-          <button onClick={() => cmd.addShape(store, "arrow")} data-testid="add-arrow">Arrow</button>
-          <button onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
-          <button onClick={() => cmd.addShape(store, "table")} title="Insert a table (fill it from a CSV file in the panel)" data-testid="add-table">Table</button>
-          <button onClick={() => mediaInput.current?.click()} title="Insert an image or video (or drop files on the canvas)" data-testid="add-media">Media…</button>
-          <button onClick={addEmbed} title="Embed a live web page" data-testid="add-embed">Web…</button>
+          <Menu label="Object" title="Insert an object on the current slide" testId="object-menu">
+            <button role="menuitem" onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
+            <button role="menuitem" onClick={() => cmd.addShape(store, "table")} title="Insert a table (fill it from a CSV file in the panel)" data-testid="add-table">Table</button>
+            <hr />
+            <button role="menuitem" onClick={() => cmd.addShape(store, "rect")} data-testid="add-rect">Rectangle</button>
+            <button role="menuitem" onClick={() => cmd.addShape(store, "ellipse")} data-testid="add-ellipse">Ellipse</button>
+            <button role="menuitem" onClick={() => cmd.addShape(store, "star")} data-testid="add-star">Star</button>
+            <button role="menuitem" onClick={() => cmd.addShape(store, "line")} data-testid="add-line">Line</button>
+            <button role="menuitem" onClick={() => cmd.addShape(store, "arrow")} data-testid="add-arrow">Arrow</button>
+            <hr />
+            <button role="menuitem" onClick={() => mediaInput.current?.click()} title="Insert an image or video (or drop files on the canvas)" data-testid="add-media">Image or video…</button>
+            <button role="menuitem" onClick={addEmbed} title="Embed a live web page" data-testid="add-embed">Web page…</button>
+          </Menu>
           <input
             ref={mediaInput}
             type="file"

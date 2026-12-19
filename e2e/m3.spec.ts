@@ -70,6 +70,7 @@ test("M3: formatting a whole box, and typing into a new text box", async ({ page
   expect(t[0].align).toBe("center");
   expect(t[0].runs.every((r: any) => r.italic)).toBe(true);
 
+  await page.getByTestId("object-menu").click();
   await page.getByTestId("add-text").click();
   const editor = page.locator("[data-testid=text-editor] .ProseMirror");
   await expect(editor).toBeFocused();

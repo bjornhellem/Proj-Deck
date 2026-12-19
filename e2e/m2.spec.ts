@@ -136,6 +136,7 @@ test("M2: insert and crop an image, save as .deck, reopen with assets", async ({
 
   const edited = await page.evaluate(() => (window as any).__deck.doc.toJson());
   const download = page.waitForEvent("download");
+  await page.getByTestId("file-menu").click();
   await page.getByTestId("save").click();
   const dl = await download;
   expect(dl.suggestedFilename()).toBe("demo.deck");
