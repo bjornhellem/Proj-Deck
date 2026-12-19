@@ -574,3 +574,29 @@ fn tree_navigation_fields_roundtrip() {
     e.apply(vec![op(json!({"op": "deleteSlide", "id": "s1"}))])
         .expect("children of a deleted slide stay valid");
 }
+
+#[test]
+fn sound_and_ambient_roundtrip_and_validate() {
+    let mut e = demo();
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(json!({"op": "updateSlide", "id": "s1", "props": {
+            "sound": {"src": "assets/intro.mp3", "loop": true, "volume": 0.5},
+            "ambient": {"type": "drift", "color": "theme.accent", "count": 10}
+        }}))],
+    );
+    let s1 = d.slides.iter().find(|s| s.id == "s1").unwrap();
+    assert!(s1.sound.as_ref().unwrap().looping);
+    assert_eq!(s1.ambient.as_ref().unwrap().count, Some(10));
+    assert!(e.to_json().contains("\"loop\":true") || e.to_json().contains("\"loop\": true"));
+    for bad in [
+        json!({"sound": {"src": ""}}),
+        json!({"sound": {"src": "a.mp3", "volume": 2}}),
+        json!({"ambient": {"type": "drift", "count": 0}}),
+        json!({"ambient": {"type": "drift", "color": "theme.nope"}}),
+        json!({"ambient": {"type": "sparkle"}}),
+    ] {
+        let r = e.apply(vec![op(json!({"op": "updateSlide", "id": "s1", "props": bad.clone()}))]);
+        assert!(r.is_err(), "should fail: {bad}");
+    }
+}

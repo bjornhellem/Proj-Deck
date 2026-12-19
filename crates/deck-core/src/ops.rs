@@ -373,9 +373,9 @@ pub fn apply_op(deck: &mut Deck, op: Op, strict: bool) -> Result<Applied> {
         Op::UpdateSlide { id, props } => {
             let i = slide_index(deck, &id)?;
             for k in props.keys() {
-                if !matches!(k.as_str(), "background" | "notes" | "parent" | "agenda") {
+                if !matches!(k.as_str(), "background" | "notes" | "parent" | "agenda" | "sound" | "ambient") {
                     return Err(DeckError::invalid(format!(
-                        "updateSlide can't change '{k}' (only background, notes, parent and agenda)"
+                        "updateSlide can't change '{k}' (only background, notes, parent, agenda, sound and ambient)"
                     ))
                     .at(format!("props.{k}")));
                 }

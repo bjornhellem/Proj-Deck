@@ -316,6 +316,29 @@ pub fn check_slide(slide: &Slide, theme: &Theme, path: &str) -> Result<()> {
             return Err(DeckError::invalid(format!("bad parent '{p}' (an earlier slide's id)")).at(format!("{path}.parent")));
         }
     }
+    if let Some(snd) = &slide.sound {
+        if snd.src.is_empty() || snd.src.len() > 2048 {
+            return Err(DeckError::invalid("sound src must be 1–2048 characters").at(format!("{path}.sound.src")));
+        }
+        if let Some(v) = snd.volume {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(DeckError::invalid(format!("sound volume must be 0–1, got {v}")).at(format!("{path}.sound.volume")));
+            }
+        }
+    }
+    if let Some(a) = &slide.ambient {
+        if let Some(c) = &a.color {
+            check_color(c, theme, &format!("{path}.ambient.color"))?;
+        }
+        if let Some(n) = a.count {
+            if !(1..=40).contains(&n) {
+                return Err(DeckError::invalid(format!("ambient count must be 1–40, got {n}")).at(format!("{path}.ambient.count")));
+            }
+        }
+        if let Some(s) = a.speed {
+            positive(s, 10.0, "ambient speed", &format!("{path}.ambient.speed"))?;
+        }
+    }
     for (i, o) in slide.objects.iter().enumerate() {
         check_object(o, theme, &format!("{path}.objects[{i}]"))?;
     }

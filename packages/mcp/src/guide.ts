@@ -33,6 +33,9 @@ Sizes are in slide units (a title is ~80–120, body ~32–48). Boxes don't auto
 ## Tree navigation (topics you can dive into or skip)
 For a talk with topics, build a map instead of a line: a cover, an agenda with {"parent":"cover","agenda":true}, one slide per topic with {"parent":"agenda"}, and detail slides with {"parent":"<topic id>"}. Put children right after their parent in deck order (depth first). Set parent/agenda with addSlide's slide or updateSlide props. The presenter then uses arrows to move around the map (Down into a topic, Up out, Left/Right between topics), A for the agenda, and flies the camera between slides.
 
+## Sound and moving backgrounds
+Slide fields (via addSlide or updateSlide props): "sound": {"src":"assets/x.mp3","loop":true,"volume":0.6} (use add_asset for the file), and "ambient": {"type":"drift","color":"theme.accent","count":12,"speed":1} for gently moving shapes behind a title slide.
+
 ## Tips
 - Batch many ops in one apply_ops call; if one fails, none apply, and the error says which op (opIndex) and why.
 - Use readable ids ("title", "hero-image"), keep 60+ units of margin from slide edges, and prefer theme colours.

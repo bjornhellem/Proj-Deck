@@ -291,6 +291,8 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
         </label>
       )}
       <SlideTreeFields store={store} />
+      <AmbientFields store={store} theme={theme} />
+      <SoundFields store={store} />
       <label className="field">
         <span>Speaker notes</span>
         <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (s.notes ?? "") && store.apply({ op: "updateSlide", id: s.id, props: { notes: notes || null } })} />
@@ -298,6 +300,59 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
       <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>
+  );
+}
+
+/** Moving background: soft shapes drifting behind the objects while presenting. */
+function AmbientFields({ store, theme }: { store: EditorStore; theme: Theme }) {
+  const s = store.slide;
+  const a = s.ambient;
+  const set = (patch: Partial<NonNullable<typeof a>> | null) => store.apply({ op: "updateSlide", id: s.id, props: { ambient: patch === null ? null : { type: "drift", ...a, ...patch } } });
+  return (
+    <div className="field">
+      <label className="check">
+        <input type="checkbox" checked={!!a} onChange={(e) => set(e.target.checked ? {} : null)} data-testid="prop-ambient" /> Moving background
+      </label>
+      {a && (
+        <>
+          <ColorField label="Shapes colour" value={a.color ?? "theme.accent"} theme={theme} allowNone={false} onChange={(c) => set({ color: c === "theme.accent" ? undefined : (c ?? undefined) })} />
+          <div className="grid2">
+            <Field label="Shapes (1–40)" value={a.count ?? 12} onCommit={(v) => set({ count: Math.max(1, Math.min(40, Math.round(Number(v)) || 12)) })} />
+            <Field label="Speed" value={a.speed ?? 1} step={0.1} onCommit={(v) => set({ speed: Number(v) > 0 ? Number(v) : 1 })} />
+          </div>
+          <p className="hint">Moves when presenting; shown still here.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Sound that plays while the slide is shown (continues into the next slide if it uses the same file). */
+function SoundFields({ store }: { store: EditorStore }) {
+  const s = store.slide;
+  const snd = s.sound;
+  const set = (patch: Partial<NonNullable<typeof snd>> | null) =>
+    store.apply({ op: "updateSlide", id: s.id, props: { sound: patch === null ? null : ({ ...snd, ...patch } as NonNullable<typeof snd>) } });
+  return (
+    <div className="field">
+      <span>Sound</span>
+      {snd ? (
+        <>
+          <code className="sound-src" title={snd.src}>
+            {snd.src.split("/").pop()}
+          </code>
+          <div className="row tight">
+            <label className="check">
+              <input type="checkbox" checked={!!snd.loop} onChange={(e) => set({ loop: e.target.checked || undefined })} /> Loop
+            </label>
+            <Field label="Volume" value={snd.volume ?? 1} step={0.1} onCommit={(v) => set({ volume: Math.max(0, Math.min(1, Number(v))) })} />
+            <button onClick={() => set(null)}>Remove</button>
+          </div>
+        </>
+      ) : (
+        <AssetButton store={store} label="Add sound…" accept="audio/*" onAsset={(src) => set({ src })} />
+      )}
+    </div>
   );
 }
 

@@ -225,6 +225,69 @@
           "description": "Tree navigation: the slide the presenter's A key returns to.",
           "type": "boolean",
           "default": false
+        },
+        "sound": {
+          "$ref": "#/$defs/sound"
+        },
+        "ambient": {
+          "$ref": "#/$defs/ambient"
+        }
+      }
+    },
+    "sound": {
+      "description": "Sound that plays while the slide is shown when presenting. Keeps playing into the next slide if that slide has the same src.",
+      "type": "object",
+      "required": [
+        "src"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "src": {
+          "description": "Audio file: a path inside the deck such as 'assets/intro.mp3', or a URL.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "loop": {
+          "type": "boolean",
+          "default": false
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 1
+        }
+      }
+    },
+    "ambient": {
+      "description": "Gently moving shapes behind the slide's objects when presenting (drawn still in the editor).",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "drift"
+          ]
+        },
+        "color": {
+          "$ref": "#/$defs/color",
+          "default": "theme.accent"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40,
+          "default": 12
+        },
+        "speed": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "default": 1
         }
       }
     },

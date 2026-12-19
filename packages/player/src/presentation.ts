@@ -73,6 +73,13 @@ export class Presentation {
   /** Recent frame work times (ms) and intervals between animation frames (ms). */
   perf = { work: [] as number[], interval: [] as number[] };
   private lastFrameAt = 0;
+  /** When the presentation started (moving backgrounds are a function of time since then). */
+  private t0 = performance.now();
+  /** Visitors who asked their system for less motion get still backgrounds. */
+  private still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private audio: HTMLAudioElement | null = null;
+  private audioSrc: string | null = null;
+  private soundFor = -1;
   /** Slides shown so far: revisiting one (e.g. the agenda) shows it fully built. */
   private visited = new Set<number>();
   private treeCache: { rev: number; tree: SlideTree } | null = null;
@@ -248,6 +255,8 @@ export class Presentation {
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
+    this.audio?.pause();
+    this.audio = null;
     this.ro.disconnect();
     this.cleanup.forEach((f) => f());
     this.overlay.dispose();
@@ -375,6 +384,8 @@ export class Presentation {
     this.lastFrameAt = this.phase.kind === "idle" ? 0 : now;
     const deck = this.o.doc.deck();
     const slide = this.slides[this.index];
+    if (this.soundFor !== this.index) this.syncSound();
+    const time = this.still ? 0 : (now - this.t0) / 1000;
     const c = s.getCanvas();
     const view = { scale: this.view.scale, ox: 0, oy: 0 };
     c.save();
@@ -388,7 +399,7 @@ export class Presentation {
       // Objects that will play an enter animation stay hidden until the enter phase.
       const pending = new Set(slide.objects.filter((o) => o.enter).map((o) => o.id));
       if (p.type === "fly") {
-        this.drawFlight(c, travelEase(t), p.from, p.to, p.path, p.enter ? pending : new Set());
+        this.drawFlight(c, travelEase(t), p.from, p.to, p.path, p.enter ? pending : new Set(), time);
         this.overlay.update([], view);
         if (t >= 1) this.startEnter(new Set(), p.enter);
       } else if (p.type === "morph") {
@@ -404,17 +415,17 @@ export class Presentation {
           const src = (outgoing ? from : slide).objects.find((x) => x.id === o.id.replace(/~from$/, ""));
           if (src) textWidths.set(o.id, src.w);
         }
-        this.renderer.drawScene(c, deck, { key: "morph", background: f.background, objects }, { media: "skip", textWidths });
+        this.renderer.drawScene(c, deck, { key: "morph", background: f.background, objects, ambient: slide.ambient ?? from.ambient }, { media: "skip", textWidths, time });
         this.overlay.update(objects, view);
         if (t >= 1) this.startEnter(pairs);
       } else {
         const e = ease(slide.transition?.easing ?? "easeInOutCubic", t);
         const hidden = new Map<string, Fx>([...pending].map((id) => [id, { ...IDENTITY, alpha: 0 }]));
-        this.renderer.drawSlide(c, deck, from, { media: "skip" });
+        this.renderer.drawSlide(c, deck, from, { media: "skip", time });
         const paint = new this.o.ck.Paint();
         paint.setAlphaf(e);
         c.saveLayer(paint);
-        this.renderer.drawSlide(c, deck, slide, { media: "skip", fx: hidden });
+        this.renderer.drawSlide(c, deck, slide, { media: "skip", fx: hidden, time });
         c.restore();
         paint.delete();
         // Media on the incoming slide fades in with it.
@@ -426,16 +437,17 @@ export class Presentation {
       const t = (now - p.start) / 1000;
       const only = (o: SlideObject) => !p.skip.has(o.id);
       const fx = phaseFx(slide, p.kind, t, only);
-      this.renderer.drawSlide(c, deck, slide, { media: "skip", fx });
+      this.renderer.drawSlide(c, deck, slide, { media: "skip", fx, time });
       this.overlay.update(slide.objects, view, fx);
       if (t >= p.length) {
         if (p.kind === "exit") this.startTransition(p.to);
         else this.setPhase({ kind: "idle" });
       }
     } else {
-      this.renderer.drawSlide(c, deck, slide, { media: "skip" });
+      this.renderer.drawSlide(c, deck, slide, { media: "skip", time });
       this.overlay.update(slide.objects, view);
-      animating = false;
+      // A moving background keeps drawing; a still slide costs nothing until something changes.
+      animating = !!slide.ambient && !this.still;
     }
     c.restore();
     s.flush();
@@ -444,11 +456,37 @@ export class Presentation {
   }
 
   /**
+   * Starts, keeps or stops the slide's sound. The same file on consecutive slides keeps playing;
+   * browsers may block sound until the first click or key press, which is fine for presenting.
+   */
+  private syncSound() {
+    this.soundFor = this.index;
+    const snd = this.slides[this.index]?.sound;
+    const url = snd ? this.o.assets.url(snd.src) : null;
+    if (url && url === this.audioSrc && this.audio) {
+      this.audio.loop = !!snd!.loop;
+      this.audio.volume = snd!.volume ?? 1;
+      if (this.audio.paused && snd!.loop) void this.audio.play().catch(() => {});
+      return;
+    }
+    this.audio?.pause();
+    this.audio = null;
+    this.audioSrc = url;
+    if (!url || !snd) return;
+    const a = new Audio(url);
+    a.loop = !!snd.loop;
+    a.volume = snd.volume ?? 1;
+    a.preload = "auto";
+    this.audio = a;
+    void a.play().catch(() => {});
+  }
+
+  /**
    * One frame of travelling across the map: a dark room with every slide in its place, linked
    * parent to child, the camera pulling back as it moves and settling on the destination.
    * Slides away from the journey are dimmed; `hidden` objects wait for their enter animation.
    */
-  private drawFlight(c: import("canvaskit-wasm").Canvas, s: number, from: number, to: number, path: CameraPath, hidden: Set<string>) {
+  private drawFlight(c: import("canvaskit-wasm").Canvas, s: number, from: number, to: number, path: CameraPath, hidden: Set<string>, time = 0) {
     const { ck } = this.o;
     const deck = this.o.doc.deck();
     const { w, h } = deck.size;
@@ -511,7 +549,7 @@ export class Presentation {
         dim.setAlphaf(focus);
         c.saveLayer(dim);
       }
-      this.renderer.drawSlide(c, deck, slide, { media: "poster", fx });
+      this.renderer.drawSlide(c, deck, slide, { media: "poster", fx, time });
       if (focus < 1) c.restore();
       c.drawRect(ck.LTRBRect(0, 0, w, h), frame);
       c.restore();

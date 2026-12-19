@@ -4,8 +4,9 @@
 // rotate, translate back to the box's top-left. Group children are drawn
 // inside their group's frame, so nesting composes naturally.
 import type { Canvas, CanvasKit, Paint, Paragraph as CkParagraph, Path as CkPath, TextAlign } from "canvaskit-wasm";
-import type { Deck, Paragraph, Run, Slide, SlideObject, Theme } from "@deck/core-wasm";
+import type { Ambient, Deck, Paragraph, Run, Slide, SlideObject, Theme } from "@deck/core-wasm";
 import type { Fx } from "./animation";
+import { AmbientPainter } from "./ambient";
 import { resolveColor, resolveFont, type RGBA } from "./color";
 import { FALLBACK_FAMILY, type Fonts } from "./fonts";
 import type { ImageStore } from "./images";
@@ -39,6 +40,8 @@ export interface DrawOptions {
    * instead of re-wrapping (and re-laying out) every frame.
    */
   textWidths?: Map<string, number>;
+  /** Seconds, for moving backgrounds (`ambient`); they're drawn still when omitted. */
+  time?: number;
 }
 
 /** What to draw: a slide, or a computed frame such as a morph step. */
@@ -48,6 +51,8 @@ export interface Scene {
   /** Background colour value (hex or theme reference). */
   background: string;
   objects: SlideObject[];
+  /** Moving background shapes, drawn between the background and the objects. */
+  ambient?: Ambient;
 }
 
 const MAX_CACHE = 4000;
@@ -77,11 +82,14 @@ export class SlideRenderer {
     this.layerPaint = new ck.Paint();
     this.imagePaint = new ck.Paint();
     this.imagePaint.setAntiAlias(true);
+    this.ambient = new AmbientPainter(ck);
   }
+
+  private ambient: AmbientPainter;
 
   /** Draws a slide in slide coordinates (the caller sets up the view transform). */
   drawSlide(canvas: Canvas, deck: Deck, slide: Slide, opts: DrawOptions = {}): void {
-    this.drawScene(canvas, deck, { key: slide.id, background: slide.background ?? "theme.bg", objects: slide.objects }, opts);
+    this.drawScene(canvas, deck, { key: slide.id, background: slide.background ?? "theme.bg", objects: slide.objects, ambient: slide.ambient }, opts);
   }
 
   /** Draws any scene: background over the whole slide, then the objects. */
@@ -90,6 +98,7 @@ export class SlideRenderer {
     this.themeKey = JSON.stringify(theme);
     this.setColor(this.fill, resolveColor(scene.background, theme), 1);
     canvas.drawRect(this.ck.LTRBRect(0, 0, size.w, size.h), this.fill);
+    if (scene.ambient) this.ambient.draw(canvas, scene.ambient, theme, size.w, size.h, opts.time ?? 0);
     this.drawObjects(canvas, theme, scene.key, scene.objects, opts);
     this.trimCaches();
   }
@@ -334,5 +343,6 @@ export class SlideRenderer {
     this.stroke.delete();
     this.layerPaint.delete();
     this.imagePaint.delete();
+    this.ambient.dispose();
   }
 }

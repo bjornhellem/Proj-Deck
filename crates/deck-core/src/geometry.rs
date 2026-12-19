@@ -491,6 +491,8 @@ mod tests {
             notes: String::new(),
             parent: None,
             agenda: false,
+            sound: None,
+            ambient: None,
         };
         let size = Size { w: 1600, h: 900 };
         // A 100-wide box at x=747 has its centre at 797: 3 units from the slide centre (800).

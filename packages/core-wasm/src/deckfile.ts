@@ -27,7 +27,10 @@ export function referencedAssets(deck: Deck, relativeOnly = true): string[] {
       if (o.type === "group") walk(o.children);
     }
   };
-  deck.slides.forEach((s) => walk(s.objects));
+  deck.slides.forEach((s) => {
+    walk(s.objects);
+    if (s.sound?.src && (!relativeOnly || isRelativeAsset(s.sound.src))) out.add(s.sound.src);
+  });
   return [...out];
 }
 
@@ -73,6 +76,14 @@ const MIME: Record<string, string> = {
   m4v: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  wav: "audio/wav",
+  flac: "audio/flac",
 };
 
 export function mimeFor(path: string): string {

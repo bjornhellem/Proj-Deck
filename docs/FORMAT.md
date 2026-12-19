@@ -48,6 +48,8 @@ Removing a theme colour or font that the deck still references is refused.
 | `notes` | string | `""` | Speaker notes. |
 | `parent` | id | none | Tree navigation: an **earlier** slide this one sits under. See below. |
 | `agenda` | boolean | `false` | Tree navigation: the slide the presenter's **A** key returns to. |
+| `sound` | Sound | none | `{ "src": "assets/intro.mp3", "loop": true, "volume": 0.6 }`: plays while the slide is shown when presenting. `src` is a deck asset or URL; `volume` 0–1 (default 1). The same `src` on the next slide keeps playing without a restart. |
+| `ambient` | Ambient | none | `{ "type": "drift", "color": "theme.accent", "count": 12, "speed": 1 }`: soft shapes drifting behind the objects while presenting (still in the editor and for visitors who prefer reduced motion). `count` 1–40, `speed` > 0 and ≤ 10. |
 
 ### Tree navigation
 

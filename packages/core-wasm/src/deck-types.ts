@@ -153,6 +153,37 @@ export interface Slide {
    * Tree navigation: the slide the presenter's A key returns to.
    */
   agenda?: boolean;
+  sound?: Sound;
+  ambient?: Ambient;
+}
+/**
+ * Sound that plays while the slide is shown when presenting. Keeps playing into the next slide if that slide has the same src.
+ *
+ * This interface was referenced by `Deck`'s JSON-Schema
+ * via the `definition` "sound".
+ */
+export interface Sound {
+  /**
+   * Audio file: a path inside the deck such as 'assets/intro.mp3', or a URL.
+   */
+  src: string;
+  loop?: boolean;
+  volume?: number;
+}
+/**
+ * Gently moving shapes behind the slide's objects when presenting (drawn still in the editor).
+ *
+ * This interface was referenced by `Deck`'s JSON-Schema
+ * via the `definition` "ambient".
+ */
+export interface Ambient {
+  type: "drift";
+  /**
+   * A hex colour, or a reference to a theme colour such as 'theme.accent'.
+   */
+  color?: string;
+  count?: number;
+  speed?: number;
 }
 /**
  * How the presenter arrives at this slide from the previous one.
