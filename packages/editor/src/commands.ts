@@ -2,15 +2,18 @@
 import type { Op, SlideObject } from "@deck/core-wasm";
 import type { EditorStore } from "./store";
 
-export type ShapeKind = "rect" | "ellipse" | "star" | "text";
+export type ShapeKind = "rect" | "ellipse" | "star" | "text" | "line" | "arrow";
 
 const STAR = "M50 0 L61 35 L98 35 L68 57 L79 91 L50 70 L21 91 L32 57 L2 35 L39 35 Z";
+// Lines and arrows are open paths across the middle of their 0–100 box. Rotate
+// them to point anywhere; the box height is only the grab area.
+const LINE = "M0 50 L100 50";
+const ARROW = "M0 50 L100 50 M86 15 L100 50 L86 85";
 
 export function addShape(store: EditorStore, kind: ShapeKind): void {
   const { w: sw, h: sh } = store.doc.deck().size;
-  const base = kind === "star" ? "star" : kind;
-  const id = store.freshId(base);
-  const [w, h] = kind === "text" ? [600, 120] : [300, 300];
+  const id = store.freshId(kind);
+  const [w, h] = kind === "text" ? [600, 120] : kind === "line" || kind === "arrow" ? [400, 40] : [300, 300];
   const common = { id, x: Math.round((sw - w) / 2), y: Math.round((sh - h) / 2), w, h };
   const object: SlideObject =
     kind === "rect"
@@ -19,7 +22,9 @@ export function addShape(store: EditorStore, kind: ShapeKind): void {
         ? { ...common, type: "ellipse", fill: "theme.accent" }
         : kind === "star"
           ? { ...common, type: "path", d: STAR, fill: "theme.accent" }
-          : { ...common, type: "text", text: [{ runs: [{ text: "Text", size: 64 }] }] };
+          : kind === "line" || kind === "arrow"
+            ? { ...common, type: "path", d: kind === "line" ? LINE : ARROW, stroke: "theme.fg", strokeWidth: 6 }
+            : { ...common, type: "text", text: [{ runs: [{ text: "Text", size: 64 }] }] };
   if (store.apply({ op: "addObject", slide: store.slideId, object })) {
     store.select([id]);
     // New text boxes open for typing, with the placeholder selected.
@@ -33,9 +38,8 @@ export function deleteSelection(store: EditorStore): void {
   if (store.apply(ids.map((id) => ({ op: "deleteObject", slide: store.slideId, id }) as Op))) store.select([]);
 }
 
-/** Copies the selection with fresh ids, offset a little. */
-export function duplicateSelection(store: EditorStore): void {
-  const objs = store.selectedObjects;
+/** Adds copies of `objs` to the current slide, offset by `offset`. Ids are renumbered unless `keepIds`. */
+function insertCopies(store: EditorStore, objs: SlideObject[], offset: number, keepIds = false): void {
   if (!objs.length) return;
   const ops: Op[] = [];
   const newIds: string[] = [];
@@ -51,13 +55,161 @@ export function duplicateSelection(store: EditorStore): void {
     return copy;
   };
   for (const o of objs) {
-    const c = renumber(o);
-    c.x += 20;
-    c.y += 20;
+    const c = keepIds ? (structuredClone(o) as SlideObject) : renumber(o);
+    c.x += offset;
+    c.y += offset;
     newIds.push(c.id);
     ops.push({ op: "addObject", slide: store.slideId, object: c });
   }
   if (store.apply(ops)) store.select(newIds);
+}
+
+/** Copies the selection with fresh ids, offset a little. */
+export function duplicateSelection(store: EditorStore): void {
+  insertCopies(store, store.selectedObjects, 20);
+}
+
+// ----- clipboard
+
+/** Marks deck objects on the system clipboard so another editor tab can paste them. */
+export const CLIP_PREFIX = "proj-deck/objects:";
+
+interface Clip {
+  objects: SlideObject[];
+  /** Slide they were copied from, and how many times they've been pasted on each slide. */
+  from: string;
+  pastes: Map<string, number>;
+}
+let clip: Clip | null = null;
+
+/** Remembers the selection and returns it as clipboard text (or null if nothing is selected). */
+export function copySelection(store: EditorStore): string | null {
+  const objects = store.selectedObjects;
+  if (!objects.length) return null;
+  clip = { objects: structuredClone(objects), from: store.slideId, pastes: new Map() };
+  return CLIP_PREFIX + JSON.stringify(objects);
+}
+
+export function cutSelection(store: EditorStore): string | null {
+  const text = copySelection(store);
+  if (text) {
+    deleteSelection(store);
+    // A cut pastes back in place.
+    clip!.pastes.set(clip!.from, -1);
+  }
+  return text;
+}
+
+/**
+ * Pastes clipboard text: deck objects copied here or in another tab, or plain text as a text box.
+ * Returns false if there was nothing usable.
+ *
+ * On the slide they came from, each paste steps down and right. On another slide the first paste
+ * lands in the same place and keeps the original ids where they're free there, so the objects
+ * morph between the two slides.
+ */
+export function paste(store: EditorStore, text: string | null): boolean {
+  if (text?.startsWith(CLIP_PREFIX)) {
+    let objects: SlideObject[];
+    try {
+      objects = JSON.parse(text.slice(CLIP_PREFIX.length));
+    } catch {
+      return false;
+    }
+    // From another tab: start a fresh clip so offsets count from here.
+    if (!clip || JSON.stringify(clip.objects) !== JSON.stringify(objects)) clip = { objects, from: "", pastes: new Map() };
+  } else if (text && text.trim()) {
+    return pasteText(store, text), true;
+  }
+  if (!clip) return false;
+  const here = store.slideId;
+  const n = (clip.pastes.get(here) ?? (here === clip.from ? 0 : -1)) + 1;
+  clip.pastes.set(here, n);
+  const used = new Set<string>();
+  const walk = (objs: SlideObject[]) => objs.forEach((o) => (used.add(o.id), o.type === "group" && walk(o.children)));
+  walk(store.slide.objects);
+  const ids = (o: SlideObject): string[] => [o.id, ...(o.type === "group" ? o.children.flatMap(ids) : [])];
+  const keepIds = n === 0 && !clip.objects.flatMap(ids).some((id) => used.has(id));
+  insertCopies(store, clip.objects, n * 20, keepIds);
+  return true;
+}
+
+/** Plain text from elsewhere becomes a text box, one paragraph per line. */
+function pasteText(store: EditorStore, text: string): void {
+  const { w: sw, h: sh } = store.doc.deck().size;
+  const lines = text.replace(/\r\n?/g, "\n").split("\n").slice(0, 200);
+  const id = store.freshId("text");
+  const w = 800;
+  const h = Math.min(sh - 40, 60 * lines.length + 40);
+  const object: SlideObject = {
+    id,
+    type: "text",
+    x: Math.round((sw - w) / 2),
+    y: Math.round((sh - h) / 2),
+    w,
+    h,
+    text: lines.map((l) => ({ runs: [{ text: l, size: 40 }] })),
+  };
+  if (store.apply({ op: "addObject", slide: store.slideId, object })) store.select([id]);
+}
+
+// ----- align and distribute
+
+export type Align = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+/**
+ * Lines up the selection's boxes along one edge or centre line of the selection's bounds.
+ * A single object is aligned to the slide instead. Locked objects stay put.
+ */
+export function align(store: EditorStore, how: Align): void {
+  const all = store.selectedObjects;
+  const objs = all.filter((o) => !o.locked);
+  if (!objs.length) return;
+  const size = store.doc.deck().size;
+  const ref = all.length === 1 ? { x: 0, y: 0, r: size.w, b: size.h } : bounds(all);
+  const ops: Op[] = [];
+  for (const o of objs) {
+    let { x, y } = o;
+    if (how === "left") x = ref.x;
+    if (how === "center") x = (ref.x + ref.r - o.w) / 2;
+    if (how === "right") x = ref.r - o.w;
+    if (how === "top") y = ref.y;
+    if (how === "middle") y = (ref.y + ref.b - o.h) / 2;
+    if (how === "bottom") y = ref.b - o.h;
+    x = Math.round(x * 100) / 100;
+    y = Math.round(y * 100) / 100;
+    if (x !== o.x || y !== o.y) ops.push({ op: "moveObject", slide: store.slideId, id: o.id, x, y });
+  }
+  if (ops.length) store.apply(ops);
+}
+
+/** Spaces three or more objects so the gaps between them are equal, keeping the outermost two in place. */
+export function distribute(store: EditorStore, axis: "h" | "v"): void {
+  const objs = store.selectedObjects;
+  if (objs.length < 3) return store.showError("Select three or more objects to distribute.");
+  const pos = (o: SlideObject) => (axis === "h" ? o.x : o.y);
+  const len = (o: SlideObject) => (axis === "h" ? o.w : o.h);
+  const sorted = [...objs].sort((a, b) => pos(a) - pos(b));
+  const first = sorted[0];
+  const end = Math.max(...sorted.map((o) => pos(o) + len(o)));
+  const gap = (end - pos(first) - sorted.reduce((s, o) => s + len(o), 0)) / (sorted.length - 1);
+  const ops: Op[] = [];
+  let at = pos(first);
+  for (const o of sorted) {
+    const p = Math.round(at * 100) / 100;
+    if (!o.locked && p !== pos(o)) ops.push({ op: "moveObject", slide: store.slideId, id: o.id, x: axis === "h" ? p : o.x, y: axis === "v" ? p : o.y });
+    at += len(o) + gap;
+  }
+  if (ops.length) store.apply(ops);
+}
+
+function bounds(objs: SlideObject[]) {
+  return {
+    x: Math.min(...objs.map((o) => o.x)),
+    y: Math.min(...objs.map((o) => o.y)),
+    r: Math.max(...objs.map((o) => o.x + o.w)),
+    b: Math.max(...objs.map((o) => o.y + o.h)),
+  };
 }
 
 export function nudge(store: EditorStore, dx: number, dy: number): void {

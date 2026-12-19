@@ -3,6 +3,7 @@ import type { Easing, Op, Paragraph, Props as OpProps, Run, SlideObject, Theme }
 import { addAssetFile } from "./media";
 import { textFormat } from "./text/format";
 import { AnimationPanel } from "./AnimationPanel";
+import * as cmd from "./commands";
 import type { EditorStore } from "./store";
 
 const EASINGS: Easing[] = ["linear", "easeInQuad", "easeOutQuad", "easeInOutQuad", "easeInCubic", "easeOutCubic", "easeInOutCubic", "easeOutBack"];
@@ -65,7 +66,7 @@ function ColorField({ label, value, theme, onChange, allowNone = true }: { label
 }
 
 /** The right-hand panel: Design (properties) and Animate tabs. */
-export function Inspector({ store, onPreview }: { store: EditorStore; onPreview: () => void }) {
+export function Inspector({ store, onPreview, families }: { store: EditorStore; onPreview: () => void; families: string[] }) {
   const [tab, setTab] = useState<"design" | "animate">("design");
   return (
     <div className="inspector-wrap">
@@ -77,7 +78,7 @@ export function Inspector({ store, onPreview }: { store: EditorStore; onPreview:
         ))}
       </div>
       {tab === "design" ? (
-        <DesignInspector store={store} />
+        <DesignInspector store={store} families={families} />
       ) : (
         <aside className="inspector">
           <AnimationPanel store={store} onPreview={onPreview} />
@@ -87,7 +88,7 @@ export function Inspector({ store, onPreview }: { store: EditorStore; onPreview:
   );
 }
 
-function DesignInspector({ store }: { store: EditorStore }) {
+function DesignInspector({ store, families }: { store: EditorStore; families: string[] }) {
   const sel = store.selectedObjects;
   const theme = store.doc.deck().theme;
   if (sel.length === 1) return <ObjectInspector store={store} o={sel[0]} theme={theme} />;
@@ -95,10 +96,47 @@ function DesignInspector({ store }: { store: EditorStore }) {
     return (
       <aside className="inspector" data-testid="inspector">
         <h3>{sel.length} objects</h3>
+        <AlignTools store={store} count={sel.length} />
         <p className="hint">Drag to move together. Ctrl/Cmd+G groups them.</p>
       </aside>
     );
-  return <SlideInspector store={store} theme={theme} />;
+  return <SlideInspector store={store} theme={theme} families={families} />;
+}
+
+const ALIGNS: { how: cmd.Align; label: string; title: string }[] = [
+  { how: "left", label: "⇤", title: "Align left edges" },
+  { how: "center", label: "↔", title: "Align horizontal centres" },
+  { how: "right", label: "⇥", title: "Align right edges" },
+  { how: "top", label: "⤒", title: "Align top edges" },
+  { how: "middle", label: "↕", title: "Align vertical centres" },
+  { how: "bottom", label: "⤓", title: "Align bottom edges" },
+];
+
+/** Align buttons (to the selection, or to the slide for one object) and, for three or more, distribute. */
+function AlignTools({ store, count }: { store: EditorStore; count: number }) {
+  const to = count === 1 ? " to the slide" : "";
+  return (
+    <div className="field">
+      <span>{count === 1 ? "Align to slide" : "Align"}</span>
+      <div className="row tight">
+        {ALIGNS.map((a) => (
+          <button key={a.how} className="toggle" title={a.title + to} onClick={() => cmd.align(store, a.how)} data-testid={`align-${a.how}`}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+      {count >= 3 && (
+        <div className="row tight">
+          <button onClick={() => cmd.distribute(store, "h")} title="Equal horizontal gaps" data-testid="distribute-h">
+            Distribute ↔
+          </button>
+          <button onClick={() => cmd.distribute(store, "v")} title="Equal vertical gaps" data-testid="distribute-v">
+            Distribute ↕
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObject; theme: Theme }) {
@@ -122,6 +160,7 @@ function ObjectInspector({ store, o, theme }: { store: EditorStore; o: SlideObje
         <Field label="Rotation" value={fmt(o.rotation ?? 0)} onCommit={num("rotation")} testId="prop-rotation" />
         <Field label="Opacity" value={o.opacity ?? 1} step={0.05} onCommit={num("opacity")} testId="prop-opacity" />
       </div>
+      {!o.locked && <AlignTools store={store} count={1} />}
       {(o.type === "rect" || o.type === "ellipse" || o.type === "path") && (
         <>
           <ColorField label="Fill" value={o.fill} theme={theme} onChange={(v) => update({ fill: v })} />
@@ -217,7 +256,7 @@ function TextInspector({ store, id, theme }: { store: EditorStore; id: string; t
   );
 }
 
-function SlideInspector({ store, theme }: { store: EditorStore; theme: Theme }) {
+function SlideInspector({ store, theme, families }: { store: EditorStore; theme: Theme; families: string[] }) {
   const s = store.slide;
   const t = s.transition;
   const setTransition = (patch: Partial<NonNullable<typeof t>> | null) =>
@@ -255,8 +294,67 @@ function SlideInspector({ store, theme }: { store: EditorStore; theme: Theme }) 
         <span>Speaker notes</span>
         <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (s.notes ?? "") && store.apply({ op: "updateSlide", id: s.id, props: { notes: notes || null } })} />
       </label>
+      <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>
+  );
+}
+
+/**
+ * Edits the deck's theme: every object that uses theme.x follows. One setTheme op per change, so each
+ * is one undo step; the core refuses removing a colour or font that's still in use.
+ */
+function ThemeEditor({ store, theme, families }: { store: EditorStore; theme: Theme; families: string[] }) {
+  const set = (next: Theme) => store.apply({ op: "setTheme", theme: next });
+  const setColor = (name: string, hex: string) => set({ ...theme, colors: { ...theme.colors, [name]: hex } });
+  const removeColor = (name: string) => {
+    set({ ...theme, colors: Object.fromEntries(Object.entries(theme.colors).filter(([k]) => k !== name)) });
+  };
+  const addColor = () => {
+    const name = window.prompt("Name for the new theme colour (letters, digits, - or _)", "")?.trim();
+    if (!name) return;
+    if (theme.colors[name]) return store.showError(`theme.${name} already exists.`);
+    setColor(name, "#888888");
+  };
+  const fontOptions = (current: string) => [...new Set([current, ...families])].sort();
+  return (
+    <details className="theme-editor" data-testid="theme-editor">
+      <summary>Theme (whole deck)</summary>
+      <div className="field">
+        <span>Colours</span>
+        {Object.entries(theme.colors).map(([name, hex]) => (
+          <div key={name} className="theme-row">
+            <input type="color" value={hex.slice(0, 7)} onChange={(e) => setColor(name, e.target.value)} title={`Pick theme.${name}`} data-testid={`theme-color-${name}`} />
+            <code className="theme-name">{name}</code>
+            <Field label="" type="text" value={hex} onCommit={(v) => setColor(name, v.trim())} />
+            {name !== "bg" && name !== "fg" && (
+              <button className="toggle" title={`Remove theme.${name} (only if nothing uses it)`} onClick={() => removeColor(name)}>
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        <button onClick={addColor} data-testid="theme-add-color">
+          + Colour
+        </button>
+      </div>
+      <div className="field">
+        <span>Fonts</span>
+        {Object.entries(theme.fonts).map(([role, family]) => (
+          <label key={role} className="theme-row">
+            <code className="theme-name">{role}</code>
+            <select value={family} onChange={(e) => set({ ...theme, fonts: { ...theme.fonts, [role]: e.target.value } })} data-testid={`theme-font-${role}`}>
+              {fontOptions(family).map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                  {families.includes(f) ? "" : " (not installed)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </details>
   );
 }
 

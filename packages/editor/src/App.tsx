@@ -76,6 +76,27 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       if (k === "pageup" || (k === "arrowup" && !store.selection.length)) return handled(), cmd.gotoSlide(store, -1);
     };
     window.addEventListener("keydown", onKey);
+    // Clipboard: the browser's copy/cut/paste events give access to the system clipboard.
+    const inField = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]");
+    const onCopy = (e: ClipboardEvent, cut: boolean) => {
+      if (store.presenting || inField(e) || interaction.current?.active) return;
+      const text = cut ? cmd.cutSelection(store) : cmd.copySelection(store);
+      if (text === null) return;
+      e.clipboardData?.setData("text/plain", text);
+      e.preventDefault();
+    };
+    const copy = (e: ClipboardEvent) => onCopy(e, false);
+    const cut = (e: ClipboardEvent) => onCopy(e, true);
+    const pasteEv = (e: ClipboardEvent) => {
+      if (store.presenting || inField(e) || interaction.current?.active) return;
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type));
+      e.preventDefault();
+      if (files.length) return void insertFiles(store, files);
+      cmd.paste(store, e.clipboardData?.getData("text/plain") ?? null);
+    };
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", cut);
+    document.addEventListener("paste", pasteEv);
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (store.dirty) e.preventDefault();
     };
@@ -93,6 +114,9 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
     window.addEventListener("drop", dropFile);
     return () => {
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("cut", cut);
+      document.removeEventListener("paste", pasteEv);
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", dropFile);
@@ -131,6 +155,8 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={() => cmd.addShape(store, "rect")} data-testid="add-rect">Rect</button>
           <button onClick={() => cmd.addShape(store, "ellipse")} data-testid="add-ellipse">Ellipse</button>
           <button onClick={() => cmd.addShape(store, "star")} data-testid="add-star">Star</button>
+          <button onClick={() => cmd.addShape(store, "line")} data-testid="add-line">Line</button>
+          <button onClick={() => cmd.addShape(store, "arrow")} data-testid="add-arrow">Arrow</button>
           <button onClick={() => cmd.addShape(store, "text")} data-testid="add-text">Text</button>
           <button onClick={() => mediaInput.current?.click()} title="Insert an image or video (or drop files on the canvas)" data-testid="add-media">Media…</button>
           <button onClick={addEmbed} title="Embed a live web page" data-testid="add-embed">Web…</button>
@@ -147,6 +173,10 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
               void insertFiles(store, files);
             }}
           />
+        </div>
+        <div className="group">
+          <button onClick={() => void copyButton(store, false)} disabled={!sel.length} title={`Copy (${MOD}C)`} data-testid="copy">Copy</button>
+          <button onClick={() => void pasteButton(store)} title={`Paste (${MOD}V)`} data-testid="paste">Paste</button>
         </div>
         <div className="group">
           <button onClick={() => cmd.reorder(store, 1)} disabled={!sel.length} title="Bring forward (])">Forward</button>
@@ -179,7 +209,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         </ErrorBoundary>
         <CanvasView store={store} ck={ck} fonts={fonts} interactionRef={interaction} onDropFiles={dropMedia} />
         <ErrorBoundary name="properties panel">
-          <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} />
+          <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} families={[...fonts.families]} />
         </ErrorBoundary>
       </main>
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}
@@ -209,4 +239,16 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       )}
     </div>
   );
+}
+
+/** Toolbar copy: writes to the system clipboard when allowed; the editor keeps its own copy either way. */
+async function copyButton(store: EditorStore, cut: boolean): Promise<void> {
+  const text = cut ? cmd.cutSelection(store) : cmd.copySelection(store);
+  if (text) await navigator.clipboard?.writeText(text).catch(() => {});
+}
+
+/** Toolbar paste: reads the system clipboard if the browser allows it, otherwise pastes the editor's own copy. */
+async function pasteButton(store: EditorStore): Promise<void> {
+  const text = await navigator.clipboard?.readText().catch(() => null);
+  if (!cmd.paste(store, text ?? null)) store.showError("Nothing to paste. Copy objects first (Ctrl/Cmd+C).");
 }

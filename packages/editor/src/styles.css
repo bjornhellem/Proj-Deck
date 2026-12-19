@@ -135,3 +135,12 @@ button.wide { width: 100%; padding: 7px; }
   position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 10px; align-items: center;
   background: #4a3a12; border: 1px solid #9c7a1c; padding: 8px 12px; border-radius: 8px;
 }
+
+/* Theme editor */
+.theme-editor { margin: 4px 0 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.theme-editor summary { cursor: pointer; font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.theme-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.theme-row .theme-name { min-width: 56px; font-size: 12px; }
+.theme-row .field { flex: 1; margin: 0; }
+.theme-row select { flex: 1; min-width: 0; }
+.theme-row input[type="color"] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }

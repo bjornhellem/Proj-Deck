@@ -19,7 +19,7 @@ pnpm build:wasm                  # Rust core → packages/core-wasm/pkg
 pnpm dev                         # editor at http://localhost:5173
 ```
 
-The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.deck` or `deck.json` from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads a `.deck` or `deck.json` (or drop one on the window); **Save** writes it back, as a `.deck` package once the deck contains images or video. **Media…** inserts images and videos (or drop them on the canvas), **Web…** embeds a live page, and **Present** (F5) presents from the current slide. The **Animate** tab sets enter, emphasis and exit animations and their order, and **Preview slide** plays the slide's arrival. With **Morphs** on, objects that morph into the next slide get violet outlines, with a dashed ghost and an arrow showing where they go.
+The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.deck` or `deck.json` from a URL, `?stress=200` makes a slide with 200 objects. **Open** loads a `.deck` or `deck.json` (or drop one on the window); **Save** writes it back, as a `.deck` package once the deck contains images or video. **Line** and **Arrow** add strokes you rotate to point anywhere. With objects selected, the panel's **Align** buttons line them up (one object aligns to the slide) and **Distribute** evens out the gaps between three or more. With nothing selected, **Theme (whole deck)** edits the theme's colours and fonts. **Media…** inserts images and videos (or drop them on the canvas), **Web…** embeds a live page, and **Present** (F5) presents from the current slide. The **Animate** tab sets enter, emphasis and exit animations and their order, and **Preview slide** plays the slide's arrival. With **Morphs** on, objects that morph into the next slide get violet outlines, with a dashed ghost and an arrow showing where they go.
 
 | Keys | |
 |---|---|
@@ -28,6 +28,7 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | Ctrl/Cmd held while dragging | no snapping |
 | Arrows (Shift: ×10) | nudge |
 | Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z | undo, redo |
+| Ctrl/Cmd+C / X / V | copy, cut, paste (on another slide, the first paste keeps ids so objects morph; pasted text becomes a text box, pasted images are inserted) |
 | Ctrl/Cmd+D, Ctrl/Cmd+G, Shift+Ctrl/Cmd+G | duplicate, group, ungroup |
 | `]` `[` (with Ctrl/Cmd: to front/back) | bring forward, send backward |
 | Double-click text, or Enter | edit it in place (Esc or click outside to finish) |
