@@ -1,5 +1,6 @@
 // User-level commands. Each one turns into a batch of ops (one undo step).
 import type { Op, SlideObject } from "@deck/core-wasm";
+import { buildTree } from "@deck/player";
 import type { EditorStore } from "./store";
 
 export type ShapeKind = "rect" | "ellipse" | "star" | "text" | "line" | "arrow";
@@ -267,7 +268,31 @@ export function addSlide(store: EditorStore): void {
   const deck = store.doc.deck();
   const index = deck.slides.findIndex((s) => s.id === store.slideId) + 1;
   const id = store.freshSlideId();
-  if (store.apply({ op: "addSlide", index, slide: { id, objects: [] } })) store.setSlide(id);
+  // A new slide joins the current one's branch of the tree (a sibling), if the deck uses one.
+  const parent = deck.slides[index - 1]?.parent;
+  if (store.apply({ op: "addSlide", index, slide: { id, objects: [], ...(parent ? { parent } : {}) } })) store.setSlide(id);
+}
+
+/**
+ * Tree navigation: makes the current slide a child of the slide before it at the same level
+ * (indent), or moves it up a level (outdent). Its own sub-slides move with it.
+ */
+export function indentSlide(store: EditorStore, dir: 1 | -1): void {
+  const slides = store.doc.deck().slides;
+  const tree = buildTree(slides, store.doc.deck().size);
+  const i = slides.findIndex((s) => s.id === store.slideId);
+  let parent: number | null;
+  if (dir > 0) {
+    let j = i - 1;
+    while (j >= 0 && tree.depth[j] > tree.depth[i]) j--;
+    if (j < 0 || tree.depth[j] !== tree.depth[i]) return store.showError("To make this a sub-slide, put it after a slide at the same level.");
+    parent = j;
+  } else {
+    if (tree.parent[i] < 0) return;
+    parent = tree.parent[tree.parent[i]];
+    if (parent < 0) parent = null;
+  }
+  store.apply({ op: "updateSlide", id: slides[i].id, props: { parent: parent === null ? null : slides[parent].id } });
 }
 
 export function duplicateSlide(store: EditorStore): void {

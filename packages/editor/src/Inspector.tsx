@@ -290,6 +290,7 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
           </select>
         </label>
       )}
+      <SlideTreeFields store={store} />
       <label className="field">
         <span>Speaker notes</span>
         <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (s.notes ?? "") && store.apply({ op: "updateSlide", id: s.id, props: { notes: notes || null } })} />
@@ -297,6 +298,53 @@ function SlideInspector({ store, theme, families }: { store: EditorStore; theme:
       <ThemeEditor store={store} theme={theme} families={families} />
       <p className="hint">Click an object to edit it. Shift-click or drag a marquee to select several.</p>
     </aside>
+  );
+}
+
+/**
+ * Tree navigation: which slide this one sits under, and whether it's the agenda (the A key).
+ * A deck with no parents presents in a straight line, as before.
+ */
+function SlideTreeFields({ store }: { store: EditorStore }) {
+  const slides = store.doc.deck().slides;
+  const i = slides.findIndex((s) => s.id === store.slideId);
+  const s = slides[i];
+  const label = (j: number) => {
+    const t = slides[j].objects.find((o) => o.type === "text");
+    const words = t && t.type === "text" ? t.text.flatMap((p) => p.runs.map((r) => r.text)).join(" ").trim() : "";
+    return `${j + 1}${words ? ` · ${words.slice(0, 28)}${words.length > 28 ? "…" : ""}` : ""}`;
+  };
+  return (
+    <div className="grid2">
+      <label className="field">
+        <span>Sits under (tree)</span>
+        <select value={s.parent ?? ""} onChange={(e) => store.apply({ op: "updateSlide", id: s.id, props: { parent: e.target.value || null } })} data-testid="prop-parent">
+          <option value="">— top level —</option>
+          {slides.slice(0, i).map((p, j) => (
+            <option key={p.id} value={p.id}>
+              Slide {label(j)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field check-field" title="When presenting, the A key flies back to this slide">
+        <span>Agenda</span>
+        <span>
+          <input
+            type="checkbox"
+            checked={!!s.agenda}
+            onChange={(e) => {
+              // Only one agenda: clear it elsewhere in the same undo step.
+              const ops: Op[] = slides.filter((x) => x.agenda && x.id !== s.id).map((x) => ({ op: "updateSlide", id: x.id, props: { agenda: null } }) as Op);
+              ops.push({ op: "updateSlide", id: s.id, props: { agenda: e.target.checked || null } });
+              store.apply(ops);
+            }}
+            data-testid="prop-agenda"
+          />{" "}
+          A key returns here
+        </span>
+      </label>
+    </div>
   );
 }
 

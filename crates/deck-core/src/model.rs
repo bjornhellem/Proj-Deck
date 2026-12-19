@@ -43,6 +43,13 @@ pub struct Slide {
     pub objects: Vec<Object>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
+    /// Tree navigation: the slide this one sits under (an earlier slide's id). Slides without
+    /// a parent are top level. See FORMAT.md, "Tree navigation".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// Tree navigation: the slide the presenter's A key returns to.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agenda: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

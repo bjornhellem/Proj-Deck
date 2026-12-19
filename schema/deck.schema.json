@@ -216,6 +216,15 @@
         "notes": {
           "type": "string",
           "default": ""
+        },
+        "parent": {
+          "description": "Tree navigation: the id of an earlier slide this one sits under. In the presenter, Down goes to a slide's first child, Up to its parent, Left/Right between siblings. A missing or later parent makes the slide top level.",
+          "$ref": "#/$defs/id"
+        },
+        "agenda": {
+          "description": "Tree navigation: the slide the presenter's A key returns to.",
+          "type": "boolean",
+          "default": false
         }
       }
     },

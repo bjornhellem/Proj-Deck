@@ -7,9 +7,15 @@
 //   3. enter phase on B (objects with `enter` animations; when arriving by morph,
 //      only objects that are new on B — morphing objects are already in place)
 // Pressing "next" while any of this runs jumps to the end of it.
+//
+// Tree navigation: when slides have parents, the deck is a map (cover on top, agenda under it,
+// topics under that). Arrows move around the map (Down into a topic, Up back out, Left/Right
+// between siblings), A returns to the agenda, and every move flies the camera across the map
+// instead of swapping pictures. Space, PageDown and clicks still step through in deck order.
 import type { Surface } from "canvaskit-wasm";
 import { referencedAssets, type DeckDocument, type Slide, type SlideObject } from "@deck/core-wasm";
-import { DomOverlay, IDENTITY, ImageStore, SlideRenderer, ease, phaseFx, phaseLength, type Assets, type CanvasKit, type Fonts, type Fx } from "@deck/renderer";
+import { DomOverlay, IDENTITY, ImageStore, SlideRenderer, ease, phaseFx, phaseLength, resolveColor, type Assets, type CanvasKit, type Fonts, type Fx } from "@deck/renderer";
+import { buildTree, cameraPath, target, travelEase, travelTime, type CameraPath, type Move, type SlideTree } from "./tree";
 
 export interface PresentationOptions {
   ck: CanvasKit;
@@ -37,7 +43,9 @@ type Phase =
   | { kind: "idle" }
   | { kind: "enter"; start: number; length: number; skip: Set<string> }
   | { kind: "exit"; start: number; length: number; to: number; skip: Set<string> }
-  | { kind: "transition"; start: number; from: number; to: number; type: "fade" | "morph"; duration: number };
+  | { kind: "transition"; start: number; from: number; to: number; type: "fade" | "morph"; duration: number }
+  /** Tree navigation: the camera travels across the map from one slide to another. */
+  | { kind: "transition"; start: number; from: number; to: number; type: "fly"; duration: number; path: CameraPath; enter: boolean };
 
 export interface PresentationState {
   index: number;
@@ -65,6 +73,9 @@ export class Presentation {
   /** Recent frame work times (ms) and intervals between animation frames (ms). */
   perf = { work: [] as number[], interval: [] as number[] };
   private lastFrameAt = 0;
+  /** Slides shown so far: revisiting one (e.g. the agenda) shows it fully built. */
+  private visited = new Set<number>();
+  private treeCache: { rev: number; tree: SlideTree } | null = null;
 
   constructor(private o: PresentationOptions) {
     const { ck, container } = o;
@@ -141,6 +152,14 @@ export class Presentation {
       }
     });
     paint.delete();
+    // Tree decks: one flight frame too (blurred shadows, links, dimmed layers).
+    const tree = this.tree;
+    if (tree.active && this.slides.length > 1) {
+      const to = tree.agenda === this.index ? (tree.children[this.index][0] ?? 0) : tree.agenda;
+      c.save();
+      this.drawFlight(c, 0.5, this.index, to, cameraPath(this.camera(this.index), this.camera(to)), new Set());
+      c.restore();
+    }
     this.warm = true;
   }
 
@@ -160,6 +179,23 @@ export class Presentation {
     return this.o.doc.deck().slides;
   }
 
+  /** The slide tree; `active` is false for an ordinary, linear deck. */
+  get tree(): SlideTree {
+    const rev = this.o.doc.rev;
+    if (this.treeCache?.rev !== rev) this.treeCache = { rev, tree: buildTree(this.slides, this.o.doc.deck().size) };
+    return this.treeCache.tree;
+  }
+
+  /** Tree navigation: move down, up, left, right, to the agenda or home. Returns false if there's nowhere to go. */
+  move(m: Move): boolean {
+    // Pressing again mid-flight lands first, then sets off from there.
+    if (this.phase.kind !== "idle") this.finish();
+    const to = target(this.tree, this.index, m);
+    if (to === null) return false;
+    this.travel(to, false);
+    return true;
+  }
+
   state(): PresentationState {
     const now = performance.now();
     const p = this.phase;
@@ -172,17 +208,32 @@ export class Presentation {
   next(): void {
     if (this.phase.kind !== "idle") return this.finish();
     if (this.index >= this.slides.length - 1) return;
-    const to = this.index + 1;
+    this.travel(this.index + 1, true);
+  }
+
+  /** Goes to slide `to`; with `exit`, the current slide's exit animations play first. */
+  private travel(to: number, exit: boolean): void {
     const from = this.slides[this.index];
     // Objects that morph into the next slide don't play their exit animation.
-    const morphing = this.slides[to].transition?.type === "morph" ? new Set(this.o.doc.morphPairs(from.id, this.slides[to].id)) : new Set<string>();
-    const length = phaseLength(from, "exit", (o) => !morphing.has(o.id));
+    const morphs = this.usesMorph(this.index, to);
+    const morphing = morphs ? new Set(this.o.doc.morphPairs(from.id, this.slides[to].id)) : new Set<string>();
+    const length = exit ? phaseLength(from, "exit", (o) => !morphing.has(o.id)) : 0;
     if (length > 0) this.setPhase({ kind: "exit", start: performance.now(), length, to, skip: morphing });
     else this.startTransition(to);
   }
 
-  /** Back one slide, shown fully built (no animation). */
+  /** A morph plays only between neighbours in deck order (the slide's transition is "from the previous one"). */
+  private usesMorph(from: number, to: number): boolean {
+    return to === from + 1 && this.slides[to].transition?.type === "morph";
+  }
+
+  /** Back one slide, shown fully built (no animation; in a tree deck the camera flies back). */
   prev(): void {
+    if (this.tree.active && (this.phase.kind === "idle" || this.phase.kind === "enter")) {
+      if (this.phase.kind === "enter") this.finish();
+      if (this.index > 0) this.startTransition(this.index - 1, false);
+      return;
+    }
     this.goto(this.phase.kind === "idle" || this.phase.kind === "enter" ? this.index - 1 : this.index);
   }
 
@@ -211,7 +262,15 @@ export class Presentation {
 
   private onKey(e: KeyboardEvent) {
     const k = e.key;
-    if (["ArrowRight", "ArrowDown", " ", "PageDown", "Enter", "n"].includes(k)) this.next();
+    const tree = this.tree.active;
+    const moves: Record<string, Move> = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right", a: "agenda", A: "agenda", Home: "home" };
+    if (tree && moves[k] && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Left/Right past the last sibling carry on in deck order, so no key is ever a dead end.
+      if (!this.move(moves[k])) {
+        if (k === "ArrowRight") this.next();
+        else if (k === "ArrowLeft") this.prev();
+      }
+    } else if (["ArrowRight", "ArrowDown", " ", "PageDown", "Enter", "n"].includes(k)) this.next();
     else if (["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p"].includes(k)) this.prev();
     else if (k === "Home") this.goto(0);
     else if (k === "End") this.goto(this.slides.length - 1);
@@ -230,19 +289,35 @@ export class Presentation {
     this.setPhase({ kind: "idle" });
   }
 
-  private startTransition(to: number) {
+  /** `enter`: play the arriving slide's enter animations (only on a first visit). */
+  private startTransition(to: number, enter = true) {
     const from = this.index;
     const t = this.slides[to].transition;
     this.index = to;
     this.o.onSlideChange?.(to);
-    if (!t || t.type === "none") return this.startEnter(new Set());
+    // Linear decks replay enter animations as before; tree decks only on a first visit.
+    const play = enter && !(this.tree.active && this.visited.has(to));
+    // In a tree deck every move flies across the map, except a morph between neighbours.
+    if (this.tree.active && !this.usesMorph(from, to) && from !== to) {
+      const path = cameraPath(this.camera(from), this.camera(to));
+      return this.setPhase({ kind: "transition", start: performance.now(), from, to, type: "fly", duration: travelTime(path), path, enter: play });
+    }
+    if (!t || t.type === "none") return this.startEnter(new Set(), play);
     this.setPhase({ kind: "transition", start: performance.now(), from, to, type: t.type, duration: t.duration ?? 0.6 });
   }
 
+  /** The camera that shows slide i full screen: its centre on the map, and the slide width. */
+  private camera(i: number) {
+    const { w, h } = this.o.doc.deck().size;
+    const p = this.tree.pos[i];
+    return { x: p.x + w / 2, y: p.y + h / 2, w };
+  }
+
   /** Starts the enter phase; `morphed` objects arrived by morph and don't animate in. */
-  private startEnter(morphed: Set<string>) {
+  private startEnter(morphed: Set<string>, play = true) {
     const slide = this.slides[this.index];
-    const length = phaseLength(slide, "enter", (o) => !morphed.has(o.id));
+    this.visited.add(this.index);
+    const length = play ? phaseLength(slide, "enter", (o) => !morphed.has(o.id)) : 0;
     this.setPhase(length > 0 ? { kind: "enter", start: performance.now(), length, skip: morphed } : { kind: "idle" });
   }
 
@@ -312,7 +387,11 @@ export class Presentation {
       const from = this.slides[p.from];
       // Objects that will play an enter animation stay hidden until the enter phase.
       const pending = new Set(slide.objects.filter((o) => o.enter).map((o) => o.id));
-      if (p.type === "morph") {
+      if (p.type === "fly") {
+        this.drawFlight(c, travelEase(t), p.from, p.to, p.path, p.enter ? pending : new Set());
+        this.overlay.update([], view);
+        if (t >= 1) this.startEnter(new Set(), p.enter);
+      } else if (p.type === "morph") {
         const pairs = new Set(this.o.doc.morphPairs(from.id, slide.id));
         const f = this.o.doc.morphFrame(from.id, slide.id, t)!;
         const objects = f.objects.filter((o) => pairs.has(o.id.replace(/~from$/, "")) || !pending.has(o.id) || from.objects.some((a) => a.id === o.id));
@@ -362,6 +441,86 @@ export class Presentation {
     s.flush();
     this.track(this.perf.work, performance.now() - now);
     if (animating) this.invalidate();
+  }
+
+  /**
+   * One frame of travelling across the map: a dark room with every slide in its place, linked
+   * parent to child, the camera pulling back as it moves and settling on the destination.
+   * Slides away from the journey are dimmed; `hidden` objects wait for their enter animation.
+   */
+  private drawFlight(c: import("canvaskit-wasm").Canvas, s: number, from: number, to: number, path: CameraPath, hidden: Set<string>) {
+    const { ck } = this.o;
+    const deck = this.o.doc.deck();
+    const { w, h } = deck.size;
+    const tree = this.tree;
+    const cam = path.at(s);
+    const k = w / cam.w; // map units → slide units on screen
+    // The room: the deck's background colour, much darker.
+    const [r, g, b] = resolveColor("theme.bg", deck.theme);
+    c.clear(ck.Color4f(r * 0.32, g * 0.32, b * 0.32, 1));
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.scale(k, k);
+    c.translate(-cam.x, -cam.y);
+    // What the camera can see, with a margin, to skip slides off screen.
+    const half = { x: cam.w / 2 + w, y: (cam.w * h) / w / 2 + h };
+    const visible = (i: number) => Math.abs(tree.pos[i].x + w / 2 - cam.x) < half.x && Math.abs(tree.pos[i].y + h / 2 - cam.y) < half.y;
+
+    // Links between parents and children, like an org chart.
+    const line = new ck.Paint();
+    line.setAntiAlias(true);
+    line.setStyle(ck.PaintStyle.Stroke);
+    line.setStrokeWidth(Math.max(4, 3 / k));
+    const [lr, lg, lb] = resolveColor("theme.fg", deck.theme);
+    line.setColor(ck.Color4f(lr, lg, lb, 0.18));
+    tree.parent.forEach((p, i) => {
+      if (p < 0 || (!visible(i) && !visible(p))) return;
+      const a = tree.pos[p];
+      const z = tree.pos[i];
+      const path = new ck.Path();
+      const midY = (a.y + h + z.y) / 2;
+      path.moveTo(a.x + w / 2, a.y + h);
+      path.cubicTo(a.x + w / 2, midY, z.x + w / 2, midY, z.x + w / 2, z.y);
+      c.drawPath(path, line);
+      path.delete();
+    });
+    line.delete();
+
+    // Slides: a soft shadow, then the slide clipped to its frame.
+    const shadow = new ck.Paint();
+    shadow.setColor(ck.Color4f(0, 0, 0, 0.45));
+    const blur = ck.MaskFilter.MakeBlur(ck.BlurStyle.Normal, 40, false);
+    shadow.setMaskFilter(blur);
+    const dim = new ck.Paint();
+    // A faint frame keeps dark slides apart from the dark room.
+    const frame = new ck.Paint();
+    frame.setAntiAlias(true);
+    frame.setStyle(ck.PaintStyle.Stroke);
+    frame.setStrokeWidth(Math.max(3, 2 / k));
+    frame.setColor(ck.Color4f(lr, lg, lb, 0.12));
+    this.slides.forEach((slide, i) => {
+      if (!visible(i)) return;
+      c.save();
+      c.translate(tree.pos[i].x, tree.pos[i].y);
+      c.drawRect(ck.LTRBRect(0, 24, w, h + 24), shadow);
+      c.clipRect(ck.LTRBRect(0, 0, w, h), ck.ClipOp.Intersect, true);
+      // The two ends of the journey are bright; the rest of the room is dimmed.
+      const focus = i === to ? Math.max(0.55, s) : i === from ? Math.max(0.55, 1 - s) : 0.55;
+      const fx = i === to && hidden.size ? new Map<string, Fx>([...hidden].map((id) => [id, { ...IDENTITY, alpha: 0 }])) : undefined;
+      if (focus < 1) {
+        dim.setAlphaf(focus);
+        c.saveLayer(dim);
+      }
+      this.renderer.drawSlide(c, deck, slide, { media: "poster", fx });
+      if (focus < 1) c.restore();
+      c.drawRect(ck.LTRBRect(0, 0, w, h), frame);
+      c.restore();
+    });
+    frame.delete();
+    shadow.delete();
+    blur.delete();
+    dim.delete();
+    c.restore();
   }
 
   private track(a: number[], v: number) {

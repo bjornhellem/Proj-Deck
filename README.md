@@ -38,6 +38,10 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 | F5 or Ctrl/Cmd+Enter | present (→/Space/click: next, ←: back, Home/End, Esc: exit) |
 | Ctrl/Cmd+wheel, wheel | zoom about the pointer, pan |
 
+## Tree navigation
+
+A deck can be a map instead of a line: cover on top, agenda under it, topics under the agenda, details under each topic. In the editor, **Indent →** makes the current slide a sub-slide of the one above it (or pick **Sits under** in the slide panel), and the **Agenda** tick box marks the slide the A key returns to. When presenting, ↓ goes into a topic, ↑ back out, ← → between topics, **A** to the agenda and Home to the cover, and the camera flies across the map between slides. Space, PageDown and clicks still walk through everything in order. Try it with `?sample=tree`. Details: [docs/FORMAT.md](docs/FORMAT.md#tree-navigation).
+
 ## Store presentations on GitHub
 
 **GitHub…** in the toolbar opens the settings: owner, repository, branch, folder, and a fine-grained personal access token limited to that repository with *Contents: read and write* (kept only in this browser; untick "Remember" to keep it for the tab only). **Test connection** checks access. Then:

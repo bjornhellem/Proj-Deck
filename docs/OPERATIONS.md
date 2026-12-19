@@ -64,7 +64,7 @@ Copies a slide. **Object ids are kept**, so the copy morphs from the original. `
 ```
 
 ### updateSlide
-Partial update of `background` and/or `notes`. `null` resets a field to its default.
+Partial update of `background`, `notes`, and the tree-navigation fields `parent` and `agenda` (see FORMAT.md). `null` resets a field to its default.
 ```json
 { "op": "updateSlide", "id": "s1", "props": { "background": "theme.accent", "notes": "Pause here." } }
 ```

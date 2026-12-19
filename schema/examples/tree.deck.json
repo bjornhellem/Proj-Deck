@@ -1,0 +1,522 @@
+{
+  "format": "deck/0.1",
+  "size": {
+    "w": 1600,
+    "h": 900
+  },
+  "theme": {
+    "colors": {
+      "bg": "#06222e",
+      "fg": "#dff1f7",
+      "accent": "#ff2e7e",
+      "muted": "#3b6b7a",
+      "sun": "#ffc23d"
+    },
+    "fonts": {
+      "heading": "Space Grotesk",
+      "body": "Inter"
+    }
+  },
+  "slides": [
+    {
+      "id": "cover",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.accent"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 300,
+          "w": 1320,
+          "h": 192.0,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Project Tide",
+                  "size": 120,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sub",
+          "type": "text",
+          "x": 140,
+          "y": 500,
+          "w": 1320,
+          "h": 100,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "A deck you walk through like a map",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": "Down: into the agenda. A: agenda from anywhere."
+    },
+    {
+      "id": "agenda",
+      "parent": "cover",
+      "agenda": true,
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.sun"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 200,
+          "w": 1320,
+          "h": 153.60000000000002,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Agenda",
+                  "size": 96,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "items",
+          "type": "text",
+          "x": 140,
+          "y": 380,
+          "w": 1320,
+          "h": 220,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "1  Where we are",
+                  "size": 40
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "2  What's next",
+                  "size": 40
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "3  Open questions",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": "Down goes into topic 1; Left and Right move between topics; Up comes back here."
+    },
+    {
+      "id": "t1",
+      "parent": "agenda",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.accent"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 330,
+          "w": 1320,
+          "h": 176.0,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Where we are",
+                  "size": 110,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "hint",
+          "type": "text",
+          "x": 140,
+          "y": 520,
+          "w": 1320,
+          "h": 100,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Down for detail · Up for the agenda",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t1a",
+      "parent": "t1",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.accent"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 200,
+          "w": 1320,
+          "h": 134.4,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Numbers",
+                  "size": 84,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "points",
+          "type": "text",
+          "x": 140,
+          "y": 360,
+          "w": 1320,
+          "h": 160,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Revenue up 18%",
+                  "size": 40
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "Churn down to 2.1%",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t1b",
+      "parent": "t1",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.accent"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 200,
+          "w": 1320,
+          "h": 134.4,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "What worked",
+                  "size": 84,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "points",
+          "type": "text",
+          "x": 140,
+          "y": 360,
+          "w": 1320,
+          "h": 160,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Self-serve onboarding",
+                  "size": 40
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "Faster support",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t2",
+      "parent": "agenda",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.sun"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 330,
+          "w": 1320,
+          "h": 176.0,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "What's next",
+                  "size": 110,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "hint",
+          "type": "text",
+          "x": 140,
+          "y": 520,
+          "w": 1320,
+          "h": 100,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Down for detail · Up for the agenda",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t2a",
+      "parent": "t2",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "theme.sun"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 200,
+          "w": 1320,
+          "h": 134.4,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Q2 plan",
+                  "size": 84,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "points",
+          "type": "text",
+          "x": 140,
+          "y": 360,
+          "w": 1320,
+          "h": 160,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Two launches",
+                  "size": 40
+                }
+              ]
+            },
+            {
+              "runs": [
+                {
+                  "text": "One migration",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "t3",
+      "parent": "agenda",
+      "objects": [
+        {
+          "id": "bar",
+          "type": "rect",
+          "x": 140,
+          "y": 250,
+          "w": 180,
+          "h": 14,
+          "radius": 7,
+          "fill": "#7c5cff"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 330,
+          "w": 1320,
+          "h": 176.0,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Open questions",
+                  "size": 110,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "hint",
+          "type": "text",
+          "x": 140,
+          "y": 520,
+          "w": 1320,
+          "h": 100,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Up for the agenda",
+                  "size": 40
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "end",
+      "objects": [
+        {
+          "id": "title",
+          "type": "text",
+          "x": 140,
+          "y": 380,
+          "w": 1320,
+          "h": 192.0,
+          "text": [
+            {
+              "runs": [
+                {
+                  "text": "Thank you",
+                  "size": 120,
+                  "weight": 600,
+                  "font": "theme.heading"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "notes": "Top level: Right from the cover lands here."
+    }
+  ]
+}

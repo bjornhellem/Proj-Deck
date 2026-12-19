@@ -3,7 +3,7 @@ import canvasKitWasm from "canvaskit-wasm/bin/canvaskit.wasm?url";
 import { DeckDocument, initCore, readDeckBytes, referencedAssets } from "@deck/core-wasm";
 import { Assets, bundledFonts, loadCanvasKit, loadFonts } from "@deck/renderer";
 import { App } from "./App";
-import { demoAssetUrls, demoDeck, stressDeck } from "./samples";
+import { demoAssetUrls, demoDeck, stressDeck, treeDeck } from "./samples";
 import { startLive } from "./live";
 import { EditorStore } from "./store";
 import "./styles.css";
@@ -37,6 +37,7 @@ async function initialDeck(): Promise<Initial> {
     }
     return { json: pkg.json, name, assets: new Assets(pkg.assets, abs), url: abs, bytes };
   }
+  if (q.get("sample") === "tree") return { json: treeDeck, name: "tree.deck.json", assets: new Assets() };
   const n = Number(q.get("stress"));
   if (n > 0) return { json: stressDeck(n), name: `stress-${n}.deck.json`, assets: new Assets() };
   // The demo's assets are bundled; load them into memory so saving makes a complete .deck.

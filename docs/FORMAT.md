@@ -46,6 +46,25 @@ Removing a theme colour or font that the deck still references is refused.
 | `transition` | Transition | none | How the presenter **arrives at** this slide from the previous one. |
 | `objects` | Object[] | | Required. Back-to-front: the first object is drawn at the bottom. |
 | `notes` | string | `""` | Speaker notes. |
+| `parent` | id | none | Tree navigation: an **earlier** slide this one sits under. See below. |
+| `agenda` | boolean | `false` | Tree navigation: the slide the presenter's **A** key returns to. |
+
+### Tree navigation
+
+Instead of one long line, a deck can be a map: a cover on top, an agenda under it, topics under the agenda, and detail slides under each topic. Give a slide a `parent` and the presenter switches to tree navigation:
+
+| Key | Goes to |
+|---|---|
+| ↓ | the slide's first child (into a topic) |
+| ↑ | its parent (back out) |
+| ← → | the previous / next sibling; past the last one, the previous / next slide in deck order |
+| A | the agenda: the slide with `agenda: true`, otherwise the highest slide with two or more children |
+| Home | the first top-level slide |
+| Space, PageDown, click / PageUp, Backspace | next / previous in deck order, so a clicker still walks through everything |
+
+Every move flies a camera across the map: all slides sit on it like an org chart (children below their parent, siblings side by side, linked by lines), and the camera pulls back as it travels and settles on the destination, so you can skip topics without hiding slides. A `morph` transition still plays when moving to the very next slide in deck order. Enter animations play on a slide's first visit; coming back (to the agenda, say) shows it fully built.
+
+Keep children after their parent in deck order (the editor's **Indent →** does this). A parent that doesn't exist, or comes later, just makes the slide top level, so deleting or moving slides never breaks a deck. Example: [`schema/examples/tree.deck.json`](../schema/examples/tree.deck.json).
 
 ### Transition
 

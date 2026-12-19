@@ -145,6 +145,14 @@ export interface Slide {
    */
   objects: SlideObject[];
   notes?: string;
+  /**
+   * Tree navigation: the id of an earlier slide this one sits under. In the presenter, Down goes to a slide's first child, Up to its parent, Left/Right between siblings. A missing or later parent makes the slide top level.
+   */
+  parent?: Id;
+  /**
+   * Tree navigation: the slide the presenter's A key returns to.
+   */
+  agenda?: boolean;
 }
 /**
  * How the presenter arrives at this slide from the previous one.

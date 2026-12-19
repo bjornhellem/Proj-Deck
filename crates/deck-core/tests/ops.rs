@@ -539,3 +539,38 @@ fn random_edit_sequences_undo_to_the_original() {
         assert_eq!(e.deck(), &original);
     }
 }
+
+#[test]
+fn tree_navigation_fields_roundtrip() {
+    let mut e = demo();
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "updateSlide", "id": "s2", "props": {"parent": "s1", "agenda": true}}),
+        )],
+    );
+    let s2 = d.slides.iter().find(|s| s.id == "s2").unwrap();
+    assert_eq!(s2.parent.as_deref(), Some("s1"));
+    assert!(s2.agenda);
+    // Saved only when set.
+    assert!(e.to_json().contains("\"parent\""));
+    let d = check_roundtrip(
+        &mut e,
+        vec![op(
+            json!({"op": "updateSlide", "id": "s2", "props": {"parent": null, "agenda": null}}),
+        )],
+    );
+    assert!(d.slides.iter().find(|s| s.id == "s2").unwrap().parent.is_none());
+    assert!(!e.to_json().contains("\"agenda\""));
+    // A slide can't sit under itself; a parent that doesn't exist is allowed (it presents as top level).
+    assert!(e
+        .apply(vec![op(json!({"op": "updateSlide", "id": "s2", "props": {"parent": "s2"}}))])
+        .is_err());
+    e.apply(vec![op(json!({"op": "updateSlide", "id": "s2", "props": {"parent": "gone"}}))])
+        .expect("dangling parent is fine");
+    // Deleting a parent leaves its children valid.
+    e.apply(vec![op(json!({"op": "updateSlide", "id": "s2", "props": {"parent": "s1"}}))])
+        .unwrap();
+    e.apply(vec![op(json!({"op": "deleteSlide", "id": "s1"}))])
+        .expect("children of a deleted slide stay valid");
+}

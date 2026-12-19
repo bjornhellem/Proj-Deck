@@ -309,6 +309,13 @@ pub fn check_slide(slide: &Slide, theme: &Theme, path: &str) -> Result<()> {
     if let Some(t) = &slide.transition {
         check_transition(t, &format!("{path}.transition"))?;
     }
+    // A parent that doesn't exist (or comes later) only makes the slide top level when
+    // presenting, so deleting or moving slides never breaks a deck; just reject nonsense.
+    if let Some(p) = &slide.parent {
+        if !is_valid_id(p) || *p == slide.id {
+            return Err(DeckError::invalid(format!("bad parent '{p}' (an earlier slide's id)")).at(format!("{path}.parent")));
+        }
+    }
     for (i, o) in slide.objects.iter().enumerate() {
         check_object(o, theme, &format!("{path}.objects[{i}]"))?;
     }

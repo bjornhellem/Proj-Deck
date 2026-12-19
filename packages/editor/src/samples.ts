@@ -1,7 +1,10 @@
 import type { Deck, SlideObject } from "@deck/core-wasm";
 import demo from "../../../schema/examples/demo.deck.json?raw";
+import tree from "../../../schema/examples/tree.deck.json?raw";
 
 export const demoDeck = demo;
+/** A deck that uses tree navigation (`?sample=tree`). */
+export const treeDeck = tree;
 
 /** URLs of the demo's asset files, by deck path ("assets/aurora.jpg"). */
 export const demoAssetUrls: Record<string, string> = Object.fromEntries(

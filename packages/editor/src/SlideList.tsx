@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { Surface } from "canvaskit-wasm";
 import { SlideRenderer, type CanvasKit, type Fonts, type ImageStore } from "@deck/renderer";
-import { addSlide, deleteSlide, duplicateSlide } from "./commands";
+import { buildTree } from "@deck/player";
+import { addSlide, deleteSlide, duplicateSlide, indentSlide } from "./commands";
 import type { EditorStore } from "./store";
 
 const THUMB_W = 192;
+/** Tree navigation: indent per level in the slide list. */
+const INDENT = 14;
 
 /** Renders thumbnails on one shared CPU surface and copies the pixels into small 2D canvases. */
 class Thumbnailer {
@@ -62,6 +65,7 @@ interface Props {
 
 export function SlideList({ store, ck, fonts }: Props) {
   const slides = store.doc.deck().slides;
+  const tree = buildTree(slides, store.doc.deck().size);
   const canvases = useRef(new Map<string, HTMLCanvasElement>());
   const thumbs = useRef<Thumbnailer | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -101,6 +105,7 @@ export function SlideList({ store, ck, fonts }: Props) {
       <div className="slide-list-items" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
         {slides.map((s, i) => (
           <div
+            style={tree.active ? { paddingLeft: Math.min(tree.depth[i], 4) * INDENT } : undefined}
             key={s.id}
             className={`thumb ${s.id === store.slideId ? "current" : ""} ${dropIndex === i ? "drop-before" : ""} ${dropIndex === slides.length && i === slides.length - 1 ? "drop-after" : ""}`}
             draggable
@@ -123,9 +128,14 @@ export function SlideList({ store, ck, fonts }: Props) {
                 if (el) canvases.current.set(s.id, el);
                 else canvases.current.delete(s.id);
               }}
-              style={{ width: THUMB_W, aspectRatio: `${store.doc.deck().size.w} / ${store.doc.deck().size.h}` }}
+              style={{ width: THUMB_W - (tree.active ? Math.min(tree.depth[i], 4) * INDENT : 0), aspectRatio: `${store.doc.deck().size.w} / ${store.doc.deck().size.h}` }}
             />
             {s.transition?.type === "morph" && <span className="badge" title="Morph transition">M</span>}
+            {tree.active && i === tree.agenda && (
+              <span className="badge agenda" title="Agenda: the A key returns here when presenting">
+                A
+              </span>
+            )}
           </div>
         ))}
       </div>
@@ -133,6 +143,12 @@ export function SlideList({ store, ck, fonts }: Props) {
         <button onClick={() => addSlide(store)} title="New slide">+ Slide</button>
         <button onClick={() => duplicateSlide(store)} title="Duplicate slide">Duplicate</button>
         <button onClick={() => deleteSlide(store)} title="Delete slide">Delete</button>
+        <button onClick={() => indentSlide(store, 1)} title="Make this a sub-slide of the slide above (tree navigation)" data-testid="slide-indent">
+          Indent →
+        </button>
+        <button onClick={() => indentSlide(store, -1)} title="Move this slide up a level" data-testid="slide-outdent">
+          ← Outdent
+        </button>
       </div>
     </aside>
   );

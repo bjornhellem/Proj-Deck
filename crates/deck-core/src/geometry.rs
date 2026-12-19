@@ -489,6 +489,8 @@ mod tests {
             transition: None,
             objects: vec![Object::new("other", ObjectType::Rect, 500.0, 100.0, 100.0, 100.0)],
             notes: String::new(),
+            parent: None,
+            agenda: false,
         };
         let size = Size { w: 1600, h: 900 };
         // A 100-wide box at x=747 has its centre at 797: 3 units from the slide centre (800).
