@@ -10,10 +10,21 @@ export interface Runtime {
 
 let runtime: Promise<Runtime> | null = null;
 
+/**
+ * Set by a self-contained presentation file: the engine, CanvasKit and fonts as data: URLs, so
+ * nothing is fetched from a server and the file works offline.
+ */
+interface EmbeddedRuntime {
+  canvaskit: string;
+  core: string;
+  fonts: { family: string; url: string }[];
+}
+const embedded = (globalThis as { __DECK_RUNTIME__?: EmbeddedRuntime }).__DECK_RUNTIME__;
+
 export function loadRuntime(): Promise<Runtime> {
   runtime ??= (async () => {
-    const [ck] = await Promise.all([loadCanvasKit(canvasKitWasm), initCore()]);
-    return { ck, fonts: await loadFonts(ck) };
+    const [ck] = await Promise.all([loadCanvasKit(embedded?.canvaskit ?? canvasKitWasm), initCore(embedded ? await (await fetch(embedded.core)).arrayBuffer() : undefined)]);
+    return { ck, fonts: await loadFonts(ck, embedded?.fonts) };
   })();
   return runtime;
 }

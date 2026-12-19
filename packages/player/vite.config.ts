@@ -15,7 +15,8 @@ export default defineConfig({
     rollupOptions: {
       input: { "deck-player": fileURLToPath(new URL("src/embed.ts", import.meta.url)) },
       preserveEntrySignatures: "exports-only",
-      output: { entryFileNames: "[name].js", assetFileNames: "assets/[name]-[hash][extname]", chunkFileNames: "assets/[name]-[hash].js" },
+      // One JS file, so the editor can inline it into a self-contained presentation (.html).
+      output: { entryFileNames: "[name].js", assetFileNames: "assets/[name]-[hash][extname]", chunkFileNames: "assets/[name]-[hash].js", inlineDynamicImports: true },
     },
   },
 });

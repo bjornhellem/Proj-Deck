@@ -270,6 +270,8 @@ export class Presentation {
   // ------------------------------------------------------------ internals
 
   private onKey(e: KeyboardEvent) {
+    // Listening on the whole page: leave typing in the page's own fields alone.
+    if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
     const k = e.key;
     const tree = this.tree.active;
     const moves: Record<string, Move> = { ArrowDown: "down", ArrowUp: "up", ArrowLeft: "left", ArrowRight: "right", a: "agenda", A: "agenda", Home: "home" };

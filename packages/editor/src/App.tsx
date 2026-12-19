@@ -11,6 +11,7 @@ import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
 import { remoteOf } from "./github";
+import { exportHtml } from "./htmlexport";
 import * as cmd from "./commands";
 import type { EditorStore } from "./store";
 
@@ -133,6 +134,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
         <div className="group">
           <button onClick={open} title={`Open (${MOD}O)`} data-testid="open">Open</button>
           <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
+          <button onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML</button>
           <button onClick={() => setGitHub("open")} title="Open a presentation from your GitHub repository" data-testid="gh-open">Open from GitHub</button>
           <button onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to your GitHub repository"} data-testid="gh-save">Save to GitHub</button>
           <button onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">GitHub…</button>
@@ -143,7 +145,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <input
             ref={fileInput}
             type="file"
-            accept=".json,.deck,application/json,application/zip"
+            accept=".json,.deck,.html,application/json,application/zip,text/html"
             hidden
             data-testid="open-input"
             onChange={(e) => {

@@ -8,7 +8,7 @@
     "gen:types": "node scripts/gen-types.mjs",
     "validate:examples": "node scripts/validate-examples.mjs",
     "dev": "pnpm --filter @deck/editor dev",
-    "build": "pnpm --filter @deck/editor build",
+    "build": "pnpm build:player && pnpm --filter @deck/editor build",
     "test": "vitest run",
     "test:rust": "cargo test",
     "test:e2e": "pnpm build:player && pnpm build:mcp && playwright test --trace off",

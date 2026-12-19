@@ -13,6 +13,11 @@ export interface PlayerOptions {
   controls?: boolean;
   /** "webgl" (default) or "software" rendering. */
   renderer?: "webgl" | "software";
+  /**
+   * Where arrow keys etc. are heard: "page" (anywhere on the page) or "focus" (only once the player
+   * is clicked or tabbed to). Default: "page" when this is the only player on the page.
+   */
+  keys?: "page" | "focus";
 }
 
 export interface Player {
@@ -32,7 +37,9 @@ export async function mountPlayer(el: HTMLElement, opts: PlayerOptions): Promise
   el.appendChild(host);
 
   let counter: HTMLSpanElement | null = null;
+  const pageKeys = opts.keys ? opts.keys === "page" : document.querySelectorAll("deck-player, [data-deck-player]").length <= 1;
   const presentation = new Presentation({
+    keyTarget: pageKeys ? window : undefined,
     ck,
     fonts,
     doc,
@@ -111,6 +118,7 @@ export class DeckPlayerElement extends HTMLElement {
     if (!src) return;
     const ready = mountPlayer(this, { src, start: Number(this.getAttribute("start") ?? 0), controls: this.getAttribute("controls") !== "false",
       renderer: this.getAttribute("renderer") === "software" ? "software" : "webgl",
+      keys: this.getAttribute("keys") === "focus" ? "focus" : this.getAttribute("keys") === "page" ? "page" : undefined,
     });
     this.ready = ready;
     ready.then(
@@ -129,4 +137,21 @@ export class DeckPlayerElement extends HTMLElement {
 
 if (typeof customElements !== "undefined" && !customElements.get("deck-player")) {
   customElements.define("deck-player", DeckPlayerElement);
+}
+
+// A self-contained presentation file (exported from the editor as .html): the deck and the
+// runtime are inside the page, so it plays offline from a double-click. Boot it.
+const embeddedDeck = typeof document !== "undefined" ? document.getElementById("deck-data") : null;
+if (embeddedDeck?.textContent) {
+  const target = document.getElementById("deck") ?? document.body;
+  mountPlayer(target, { src: base64Bytes(embeddedDeck.textContent), keys: "page" }).catch(
+    (e) => (target.textContent = `Couldn't open the presentation: ${e instanceof Error ? e.message : e}`),
+  );
+}
+
+function base64Bytes(b64: string): Uint8Array {
+  const bin = atob(b64.replace(/\s+/g, ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }

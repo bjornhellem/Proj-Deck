@@ -6,6 +6,7 @@ import { DeckDocument, DeckError, isRelativeAsset, packDeck, readDeckBytes, refe
 import { Assets } from "@deck/renderer";
 import { startLive } from "./live";
 import { remoteOf, saveDeck } from "./github";
+import { deckFromHtml, isExportedHtml } from "./htmlexport";
 import type { EditorStore } from "./store";
 
 type Picker = {
@@ -13,13 +14,19 @@ type Picker = {
   showSaveFilePicker?: (o?: object) => Promise<FileSystemFileHandle>;
 };
 const w = window as unknown as Picker;
-const OPEN_TYPES = [{ description: "Deck", accept: { "application/json": [".json"], "application/zip": [".deck"] } }];
+const OPEN_TYPES = [{ description: "Deck", accept: { "application/json": [".json"], "application/zip": [".deck"], "text/html": [".html"] } }];
 const JSON_TYPES = [{ description: "Deck JSON", accept: { "application/json": [".json"] } }];
 const DECK_TYPES = [{ description: "Deck package", accept: { "application/zip": [".deck"] } }];
 
 /** Opens bytes of a .deck or deck.json. `base` resolves assets that aren't inside the file. */
 export async function loadBytes(store: EditorStore, bytes: Uint8Array, name: string, handle: FileSystemFileHandle | null = null, base: string | null = null): Promise<boolean> {
   try {
+    // A presentation exported as .html: edit the deck inside it (saving writes a .deck or deck.json).
+    if (isExportedHtml(bytes)) {
+      bytes = deckFromHtml(bytes);
+      name = name.replace(/\.html?$/i, ".deck");
+      handle = null;
+    }
     const pkg = await readDeckBytes(bytes);
     const doc = DeckDocument.load(pkg.json);
     const assets = new Assets(pkg.assets, base);
