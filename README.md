@@ -45,6 +45,12 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 - **Export HTML** downloads the presentation as one `.html` file (about 10 MB plus media) with the player, engine and fonts inside: double-click it and it plays offline in any browser, with arrow keys and F for fullscreen. Open it in the editor to keep editing. Needs the player built (`pnpm build:player`; `pnpm build` does it first).
 - **Sound** (slide panel): a file that plays while the slide is shown, optionally looping; the same file on the next slide keeps playing. **Moving background:** soft shapes drifting behind the slide when presenting.
 
+## Import from PowerPoint, tables with CSV data
+
+- **Open** a `.pptx` to import it as a new deck: slide size and order, theme colours and fonts, backgrounds, text (sizes, colours, bold/italic/underline, alignment, bullets), rectangles, rounded rectangles, ellipses, lines, pictures (with crop), tables, groups and speaker notes. Charts, SmartArt, other shape types and animations are skipped, and the editor says how many of each.
+- **Table** inserts a table. Edit the cells as text in the panel, or **Load CSV…** (comma, semicolon or tab separated, as Excel saves them). The numbers are stored in the deck, so it presents and exports offline; the CSV is kept with the deck and, when it's replaced (say a new month's file in the repo), the table updates as the deck opens.
+- **Navigation when presenting** (slide panel, nothing selected): Automatic, Classic (one slide after another) or Tree (the map).
+
 ## Tree navigation
 
 A deck can be a map instead of a line: cover on top, agenda under it, topics under the agenda, details under each topic. In the editor, **Indent →** makes the current slide a sub-slide of the one above it (or pick **Sits under** in the slide panel), and the **Agenda** tick box marks the slide the A key returns to. When presenting, ↓ goes into a topic, ↑ back out, ← → between topics, **A** to the agenda and Home to the cover, and the camera flies across the map between slides. Space, PageDown and clicks still walk through everything in order. Try it with `?sample=tree`. Details: [docs/FORMAT.md](docs/FORMAT.md#tree-navigation).

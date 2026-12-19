@@ -147,7 +147,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
       <header className="toolbar">
         <div className="group">
           <button onClick={() => setNewOpen(true)} title="New presentation from a layout, theme or template" data-testid="new">New…</button>
-          <button onClick={open} title={`Open (${MOD}O)`} data-testid="open">Open</button>
+          <button onClick={open} title={`Open a deck, an exported .html, or a PowerPoint file to import (${MOD}O)`} data-testid="open">Open</button>
           <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
           <button onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML</button>
           <button onClick={() => setGitHub("open")} title="Open a presentation from your GitHub repository" data-testid="gh-open">Open from GitHub</button>
@@ -160,7 +160,7 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <input
             ref={fileInput}
             type="file"
-            accept=".json,.deck,.html,application/json,application/zip,text/html"
+            accept=".json,.deck,.html,.pptx,application/json,application/zip,text/html"
             hidden
             data-testid="open-input"
             onChange={(e) => {

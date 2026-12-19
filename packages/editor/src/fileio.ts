@@ -7,6 +7,7 @@ import { Assets } from "@deck/renderer";
 import { startLive } from "./live";
 import { remoteOf, saveDeck } from "./github";
 import { deckFromHtml, isExportedHtml } from "./htmlexport";
+import { importPptx } from "./pptx";
 import type { EditorStore } from "./store";
 
 type Picker = {
@@ -14,13 +15,28 @@ type Picker = {
   showSaveFilePicker?: (o?: object) => Promise<FileSystemFileHandle>;
 };
 const w = window as unknown as Picker;
-const OPEN_TYPES = [{ description: "Deck", accept: { "application/json": [".json"], "application/zip": [".deck"], "text/html": [".html"] } }];
+const OPEN_TYPES = [
+  {
+    description: "Deck or PowerPoint",
+    accept: { "application/json": [".json"], "application/zip": [".deck"], "text/html": [".html"], "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"] },
+  },
+];
 const JSON_TYPES = [{ description: "Deck JSON", accept: { "application/json": [".json"] } }];
 const DECK_TYPES = [{ description: "Deck package", accept: { "application/zip": [".deck"] } }];
 
 /** Opens bytes of a .deck or deck.json. `base` resolves assets that aren't inside the file. */
 export async function loadBytes(store: EditorStore, bytes: Uint8Array, name: string, handle: FileSystemFileHandle | null = null, base: string | null = null): Promise<boolean> {
   try {
+    // PowerPoint: convert, and say what couldn't come across.
+    if (/\.pptx$/i.test(name)) {
+      const imp = await importPptx(bytes);
+      store.load(DeckDocument.load(imp.json), name.replace(/\.pptx$/i, ".deck"), null, new Assets(imp.assets, null));
+      store.savedRev = -1; // a new deck: unsaved until saved
+      store.emit();
+      const left = Object.entries(imp.skipped).map(([what, n]) => `${n} ${what}`);
+      store.showNotice(`Imported ${imp.slides} slide${imp.slides === 1 ? "" : "s"} from PowerPoint.${left.length ? ` Not brought across: ${left.slice(0, 4).join(", ")}${left.length > 4 ? "…" : ""}.` : ""}`);
+      return true;
+    }
     // A presentation exported as .html: edit the deck inside it (saving writes a .deck or deck.json).
     if (isExportedHtml(bytes)) {
       bytes = deckFromHtml(bytes);
@@ -49,7 +65,9 @@ export async function openWithPicker(store: EditorStore): Promise<boolean> {
     const file = await handle.getFile();
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Watch the file, so edits made by others (e.g. an AI agent) show up live.
-    if (await loadBytes(store, bytes, file.name, handle)) startLive(store, { handle }, bytes);
+    // Imports (PowerPoint, exported .html) become new decks: nothing to watch.
+    const imported = /\.(pptx|html?)$/i.test(file.name);
+    if (await loadBytes(store, bytes, file.name, imported ? null : handle) && !imported) startLive(store, { handle }, bytes);
   } catch (e) {
     if ((e as DOMException).name !== "AbortError") store.showError(String(e));
   }
