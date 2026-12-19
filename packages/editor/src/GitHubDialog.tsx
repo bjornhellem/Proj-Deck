@@ -1,6 +1,6 @@
 // The GitHub settings page, the "open from GitHub" list and "save to GitHub".
 import { useEffect, useState } from "react";
-import { type GitHubConfig, listDecks, loadConfig, normalise, openDeck, type RemoteDeck, remoteOf, saveConfig, saveDeck, testConnection } from "./github";
+import { type GitHubConfig, serverInfo, listDecks, loadConfig, normalise, openDeck, type RemoteDeck, remoteOf, saveConfig, saveDeck, testConnection } from "./github";
 import type { EditorStore } from "./store";
 
 export type GitHubMode = "settings" | "open" | "save";
@@ -152,7 +152,7 @@ function OpenList({ store, onDone, onSettings }: { store: EditorStore; onDone: (
         </ul>
       )}
       <div className="row modal-actions">
-        <button onClick={onSettings}>Settings…</button>
+        {!serverInfo() && <button onClick={onSettings}>Settings…</button>}
         <span className="spacer" />
         <button onClick={onDone}>Close</button>
       </div>
@@ -200,7 +200,7 @@ function SaveForm({ store, onDone, onSettings }: { store: EditorStore; onDone: (
         <input value={message} placeholder={remote ? `Update presentation ${remote.name}` : `Add presentation ${name}`} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void go()} />
       </label>
       <div className="row modal-actions">
-        <button onClick={onSettings}>Settings…</button>
+        {!serverInfo() && <button onClick={onSettings}>Settings…</button>}
         <span className="spacer" />
         <button onClick={onDone}>Cancel</button>
         <button className="primary" disabled={busy || !name.trim()} onClick={() => void go()} data-testid="gh-commit">

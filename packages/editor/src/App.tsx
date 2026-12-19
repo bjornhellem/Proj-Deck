@@ -11,7 +11,8 @@ import type { Interaction } from "./interaction";
 import { openFile, openWithPicker, save } from "./fileio";
 import { GitHubDialog, type GitHubMode } from "./GitHubDialog";
 import { NewDialog } from "./NewDialog";
-import { remoteOf } from "./github";
+import { detectServer, remoteOf, type ServerInfo } from "./github";
+import { AccountDialog, SignIn } from "./SignIn";
 import { exportHtml } from "./htmlexport";
 import { findRecoverable, recover, remove, type Recoverable } from "./autosave";
 import { refreshTables } from "./csv";
@@ -29,6 +30,15 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
   const [presenting, setPresenting] = useState(false);
   const [github, setGitHub] = useState<GitHubMode | null>(null);
   const [newOpen, setNewOpen] = useState(false);
+  // On the company server: who's signed in (null = show sign-in), or undefined when not on a server.
+  const [user, setUser] = useState<ServerInfo["user"] | undefined>(undefined);
+  const [account, setAccount] = useState(false);
+  useEffect(() => {
+    void detectServer().then((s) => s && setUser(s.user));
+    const expired = () => setUser(null);
+    window.addEventListener("proj-deck:signin", expired);
+    return () => window.removeEventListener("proj-deck:signin", expired);
+  }, []);
   // Unsaved work left by a tab that crashed or was closed, offered one at a time.
   const [recoverable, setRecoverable] = useState<Recoverable[]>([]);
   useEffect(() => void findRecoverable().then(setRecoverable), []);
@@ -150,9 +160,17 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <button onClick={open} title={`Open a deck, an exported .html, or a PowerPoint file to import (${MOD}O)`} data-testid="open">Open</button>
           <button onClick={() => save(store)} title={`Save (${MOD}S)`} data-testid="save">Save</button>
           <button onClick={() => void exportHtml(store)} title="Download as one .html file that plays offline in any browser" data-testid="export-html">Export HTML</button>
-          <button onClick={() => setGitHub("open")} title="Open a presentation from your GitHub repository" data-testid="gh-open">Open from GitHub</button>
-          <button onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to your GitHub repository"} data-testid="gh-save">Save to GitHub</button>
-          <button onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">GitHub…</button>
+          <button onClick={() => setGitHub("open")} title="Open a presentation from the shared repository" data-testid="gh-open">{user === undefined ? "Open from GitHub" : "Open shared"}</button>
+          <button onClick={() => setGitHub("save")} title={remoteOf(store) ? `Commit to ${remoteOf(store)!.where}` : "Save this presentation to the shared repository"} data-testid="gh-save">{user === undefined ? "Save to GitHub" : "Save shared"}</button>
+          {user === undefined ? (
+            <button onClick={() => setGitHub("settings")} title="Choose the GitHub repository and folder for presentations" data-testid="gh-settings">GitHub…</button>
+          ) : (
+            user && (
+              <button onClick={() => setAccount(true)} title={`Signed in as ${user.email}`} data-testid="account-button">
+                {user.name}
+              </button>
+            )
+          )}
           <span className="file-name" data-testid="file-name">
             {store.fileName}
             {store.dirty ? " •" : ""}
@@ -236,6 +254,8 @@ export function App({ store, ck, fonts }: { store: EditorStore; ck: CanvasKit; f
           <Inspector store={store} onPreview={() => previewSlide(store, ck, fonts)} families={[...fonts.families]} />
         </ErrorBoundary>
       </main>
+      {user === null && <SignIn onSignedIn={setUser} />}
+      {account && user && <AccountDialog user={user} onClose={() => setAccount(false)} onChange={setUser} />}
       {newOpen && <NewDialog store={store} onClose={() => setNewOpen(false)} />}
       {github && <GitHubDialog store={store} mode={github} onMode={setGitHub} onClose={() => setGitHub(null)} />}
       {presenting && <Presenter store={store} ck={ck} fonts={fonts} onClose={stopPresenting} />}

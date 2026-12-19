@@ -55,6 +55,10 @@ The editor opens the demo deck. Other starting points: `?deck=<url>` loads a `.d
 
 A deck can be a map instead of a line: cover on top, agenda under it, topics under the agenda, details under each topic. In the editor, **Indent →** makes the current slide a sub-slide of the one above it (or pick **Sits under** in the slide panel), and the **Agenda** tick box marks the slide the A key returns to. When presenting, ↓ goes into a topic, ↑ back out, ← → between topics, **A** to the agenda and Home to the cover, and the camera flies across the map between slides. Space, PageDown and clicks still walk through everything in order. Try it with `?sample=tree`. Details: [docs/FORMAT.md](docs/FORMAT.md#tree-navigation).
 
+## Company server
+
+For a whole company: run `packages/server` and everyone opens one address, signs in with a code sent to their work email (allowed domains only), and opens and saves decks in one company GitHub repository. Nobody needs a GitHub account; each change is a commit with the person's name. Setup: [packages/server/README.md](packages/server/README.md).
+
 ## Store presentations on GitHub
 
 **GitHub…** in the toolbar opens the settings: owner, repository, branch, folder, and a fine-grained personal access token limited to that repository with *Contents: read and write* (kept only in this browser; untick "Remember" to keep it for the tab only). **Test connection** checks access. Then:

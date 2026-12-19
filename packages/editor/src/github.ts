@@ -23,9 +23,52 @@ export interface GitHubConfig {
 }
 
 const KEY = "proj-deck/github";
-const API = "https://api.github.com";
+let API = "https://api.github.com";
+
+/**
+ * On the company server (packages/server) people sign in with their work email and the server
+ * talks to GitHub for them: no tokens or settings in the browser, and commits carry their name.
+ */
+export interface ServerInfo {
+  owner: string;
+  repo: string;
+  branch: string;
+  folder: string;
+  templates: string;
+  domains: string[];
+  user: { email: string; name: string } | null;
+}
+let server: ServerInfo | null = null;
+
+/** Asks the page's origin whether it's a proj-deck server. Call once at start. */
+export async function detectServer(): Promise<ServerInfo | null> {
+  try {
+    const r = await fetch("/api/config", { credentials: "same-origin" });
+    const j = r.ok && r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+    if (j?.server) {
+      server = j as ServerInfo;
+      API = "/api/github";
+    }
+  } catch {
+    /* static hosting or dev server: browser-only GitHub settings */
+  }
+  return server;
+}
+export const serverInfo = () => server;
+
+/** Calls the company server's own API (sign-in, profile). */
+export async function serverApi<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const r = await fetch(path, { method, credentials: "same-origin", headers: { "X-Requested-With": "proj-deck", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
+  return j as T;
+}
+export function setServerUser(user: ServerInfo["user"]): void {
+  if (server) server.user = user;
+}
 
 export function loadConfig(): GitHubConfig | null {
+  if (server) return server.user ? { owner: server.owner, repo: server.repo, branch: server.branch, folder: server.folder, templates: server.templates, token: "", remember: false } : null;
   for (const storage of [sessionStorage, localStorage]) {
     try {
       const raw = storage.getItem(KEY);
@@ -64,13 +107,19 @@ class GitHubError extends Error {
 async function api<T>(cfg: GitHubConfig, path: string, init: RequestInit & { raw?: boolean } = {}): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
+    ...(server ? { credentials: "same-origin" as const } : {}),
     headers: {
       Accept: init.raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
-      ...(cfg.token ? { Authorization: `Bearer ${cfg.token}` } : {}),
+      ...(server ? { "X-Requested-With": "proj-deck" } : cfg.token ? { Authorization: `Bearer ${cfg.token}` } : {}),
       ...(init.body ? { "Content-Type": "application/json" } : {}),
     },
   });
+  if (server && res.status === 401) {
+    setServerUser(null);
+    window.dispatchEvent(new Event("proj-deck:signin"));
+    throw new GitHubError(401, "You've been signed out. Sign in again and retry.");
+  }
   if (!res.ok) {
     let detail = "";
     try {

@@ -1,0 +1,16 @@
+{
+  "name": "@deck/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Company server: serves the editor, email-code sign-in for allowed domains, profiles, and GitHub storage on people's behalf",
+  "bin": {
+    "deck-server": "src/server.mjs"
+  },
+  "scripts": {
+    "start": "node src/server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
